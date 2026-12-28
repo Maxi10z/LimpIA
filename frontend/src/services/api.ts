@@ -1,5 +1,6 @@
 import type {
   CleanupHistory,
+  CleanupPreview,
   DuplicateGroup,
   FileEntry,
   ScanHistory,
@@ -65,6 +66,19 @@ export const smartCleanerApi = {
   findEmptyFolders: (rootPaths: string[]) =>
     callBackend<{ path: string; modifiedAt: string }[]>('FindEmptyFolders', rootPaths),
   getCleanupHistory: (limit = 20) => callBackend<CleanupHistory[]>('GetCleanupHistory', limit),
+  previewCleanup: (paths: string[], action: 'quarantine' | 'recycle_bin') =>
+    callBackend<CleanupPreview>('PreviewCleanup', {
+      paths,
+      action,
+      authorized: false,
+    }),
+  requestCleanup: (paths: string[], action: 'quarantine' | 'recycle_bin', authorized: boolean) =>
+    callBackend<CleanupHistory>('RequestCleanup', {
+      paths,
+      action,
+      authorized,
+    }),
+  restoreCleanup: (history: CleanupHistory) => callBackend<number>('RestoreCleanup', history),
   getSettings: () => callBackend<UserSettings>('GetSettings'),
   saveSettings: (settings: UserSettings) => callBackend<void>('SaveSettings', settings),
   startScan: (rootPaths: string[], excludePaths: string[] = []) =>

@@ -73,6 +73,20 @@ export interface ScanHistory {
   recoverableBytes: number
 }
 
+export interface CleanupPreviewItem {
+  path: string
+  sizeBytes: number
+  allowed: boolean
+  reason?: string
+}
+
+export interface CleanupPreview {
+  items: CleanupPreviewItem[]
+  totalBytes: number
+  blockedCount: number
+  requiresApproval: boolean
+}
+
 export interface CleanupHistory {
   id: number
   action: 'quarantine' | 'recycle_bin' | 'permanent'
@@ -80,6 +94,7 @@ export interface CleanupHistory {
   fileCount: number
   bytesAffected: number
   targetPaths: string[]
+  quarantineDir?: string
   executedAt: string
 }
 
