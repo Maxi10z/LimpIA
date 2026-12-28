@@ -1,0 +1,62 @@
+import type {
+  CleanupHistory,
+  DuplicateGroup,
+  FileEntry,
+  ScanHistory,
+  ScanProgress,
+  SystemSummary,
+  UserSettings,
+} from '../types/models'
+
+type WailsCallFn = (method: string, ...args: unknown[]) => Promise<unknown>
+
+declare global {
+  interface Window {
+    wails?: {
+      Call?: {
+        ByName?: WailsCallFn
+      }
+    }
+  }
+}
+
+const SERVICE_PREFIX = 'smartcleaner/backend/interfaces/desktop.SmartCleanerService'
+
+export function isWailsRuntime(): boolean {
+  return typeof window !== 'undefined' && typeof window.wails?.Call?.ByName === 'function'
+}
+
+async function callBackend<T>(method: string, ...args: unknown[]): Promise<T | null> {
+  if (!isWailsRuntime()) {
+    return null
+  }
+  const fn = window.wails!.Call!.ByName!
+  const result = await fn(`${SERVICE_PREFIX}.${method}`, ...args)
+  return result as T
+}
+
+export const smartCleanerApi = {
+  getSystemInfo: () => callBackend<SystemSummary>('GetSystemInfo'),
+  getScanProgress: () => callBackend<ScanProgress>('GetScanProgress'),
+  getScanHistory: (limit = 20) => callBackend<ScanHistory[]>('GetScanHistory', limit),
+  getScanFiles: (scanId: number, limit = 100, offset = 0) =>
+    callBackend<FileEntry[]>('GetScanFiles', scanId, limit, offset),
+  findLargeFiles: (scanId: number, minSizeBytes: number, limit = 100) =>
+    callBackend<FileEntry[]>('FindLargeFiles', scanId, minSizeBytes, limit),
+  findOldFiles: (scanId: number, thresholdDays: number, limit = 100) =>
+    callBackend<FileEntry[]>('FindOldFiles', scanId, thresholdDays, limit),
+  getDuplicates: (scanId: number) => callBackend<DuplicateGroup[]>('GetDuplicates', scanId),
+  getCleanupHistory: (limit = 20) => callBackend<CleanupHistory[]>('GetCleanupHistory', limit),
+  getSettings: () => callBackend<UserSettings>('GetSettings'),
+  saveSettings: (settings: UserSettings) => callBackend<void>('SaveSettings', settings),
+  startScan: (rootPaths: string[], excludePaths: string[] = []) =>
+    callBackend<number>('StartScan', {
+      rootPaths,
+      excludePaths,
+      followSymlinks: false,
+      computeDuplicates: true,
+      minLargeFileBytes: 100 * 1024 * 1024,
+      oldFileThresholdDays: 180,
+    }),
+  cancelScan: () => callBackend<void>('CancelScan'),
+}

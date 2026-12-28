@@ -1,0 +1,32 @@
+# Binaries & build outputs
+bin/
+dist/
+build/bin/
+frontend/dist/
+*.exe
+*.dll
+*.so
+*.dylib
+
+# Node / Frontend
+frontend/node_modules/
+frontend/.vite/
+frontend/coverage/
+
+# Go
+*.test
+*.out
+go.work
+
+# Local database & logs
+*.db
+*.db-shm
+*.db-wal
+*.log
+logs/
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

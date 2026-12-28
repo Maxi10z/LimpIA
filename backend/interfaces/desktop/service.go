@@ -1,0 +1,151 @@
+package desktop
+
+import (
+	"log/slog"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
+
+	"smartcleaner/backend/application/analyzer"
+	"smartcleaner/backend/application/cleanup_manager"
+	"smartcleaner/backend/application/duplicate_detector"
+	"smartcleaner/backend/application/scanner"
+	"smartcleaner/backend/application/system_info"
+	"smartcleaner/backend/domain/cleanup"
+	"smartcleaner/backend/domain/duplicate"
+	"smartcleaner/backend/domain/file"
+	"smartcleaner/backend/domain/scan"
+	"smartcleaner/backend/infrastructure/database"
+)
+
+// SmartCleanerService is the Wails v3 bound service exposed to the React frontend.
+// All filesystem access goes strictly through this backend boundary.
+type SmartCleanerService struct {
+	app         *application.App
+	logger      *slog.Logger
+	scannerSvc  *scanner.Service
+	analyzerSvc *analyzer.Service
+	dupSvc      *duplicate_detector.Service
+	cleanupSvc  *cleanup_manager.Service
+	sysInfoSvc  *system_info.Service
+	scanRepo    *database.ScanRepository
+	fileRepo    *database.FileRepository
+	dupRepo     *database.DuplicateRepository
+	cleanupRepo *database.CleanupRepository
+}
+
+func NewSmartCleanerService(
+	logger *slog.Logger,
+	scannerSvc *scanner.Service,
+	analyzerSvc *analyzer.Service,
+	dupSvc *duplicate_detector.Service,
+	cleanupSvc *cleanup_manager.Service,
+	sysInfoSvc *system_info.Service,
+	scanRepo *database.ScanRepository,
+	fileRepo *database.FileRepository,
+	dupRepo *database.DuplicateRepository,
+	cleanupRepo *database.CleanupRepository,
+) *SmartCleanerService {
+	return &SmartCleanerService{
+		logger:      logger,
+		scannerSvc:  scannerSvc,
+		analyzerSvc: analyzerSvc,
+		dupSvc:      dupSvc,
+		cleanupSvc:  cleanupSvc,
+		sysInfoSvc:  sysInfoSvc,
+		scanRepo:    scanRepo,
+		fileRepo:    fileRepo,
+		dupRepo:     dupRepo,
+		cleanupRepo: cleanupRepo,
+	}
+}
+
+// AttachApp links the Wails application instance so events can be emitted safely.
+func (s *SmartCleanerService) AttachApp(app *application.App) {
+	s.app = app
+}
+
+// StartScan initiates an asynchronous read-only storage scan and emits scan:progress events.
+func (s *SmartCleanerService) StartScan(opts scan.Options) (int64, error) {
+	s.logger.Info("starting scan", "roots", opts.RootPaths)
+	return s.scannerSvc.Start(opts, func(p scan.Progress) {
+		if s.app != nil {
+			s.app.Event.Emit("scan:progress", p)
+		}
+	})
+}
+
+// CancelScan requests graceful cancellation of the currently running scan.
+func (s *SmartCleanerService) CancelScan() error {
+	s.logger.Info("cancelling scan")
+	return s.scannerSvc.Cancel()
+}
+
+// GetScanProgress returns the latest known progress of the current scan.
+func (s *SmartCleanerService) GetScanProgress() scan.Progress {
+	return s.scannerSvc.GetProgress()
+}
+
+// GetScanHistory returns recent scan sessions from SQLite.
+func (s *SmartCleanerService) GetScanHistory(limit int) ([]scan.History, error) {
+	return s.scanRepo.ListRecent(limit)
+}
+
+// GetScanFiles returns paginated file metadata for a given scan.
+func (s *SmartCleanerService) GetScanFiles(scanID int64, limit, offset int) ([]file.FileEntry, error) {
+	return s.fileRepo.ListByScan(scanID, limit, offset)
+}
+
+// FindLargeFiles returns files exceeding minSizeBytes for a scan.
+func (s *SmartCleanerService) FindLargeFiles(scanID int64, minSizeBytes int64, limit int) ([]file.FileEntry, error) {
+	return s.analyzerSvc.FindLargeFiles(scanID, minSizeBytes, limit)
+}
+
+// FindOldFiles returns files older than thresholdDays for a scan.
+func (s *SmartCleanerService) FindOldFiles(scanID int64, thresholdDays int, limit int) ([]file.FileEntry, error) {
+	return s.analyzerSvc.FindOldFiles(scanID, thresholdDays, limit)
+}
+
+// GetDuplicates returns detected duplicate groups for a scan.
+func (s *SmartCleanerService) GetDuplicates(scanID int64) ([]duplicate.Group, error) {
+	return s.dupRepo.ListByScan(scanID)
+}
+
+// GetSystemInfo returns real-time host and drive capacity information via gopsutil.
+func (s *SmartCleanerService) GetSystemInfo() (*system_info.SystemSummary, error) {
+	return s.sysInfoSvc.GetSummary()
+}
+
+// PreviewCleanup validates candidate paths and returns a non-destructive preview.
+func (s *SmartCleanerService) PreviewCleanup(req cleanup.Request) (*cleanup.Preview, error) {
+	return s.cleanupSvc.BuildPreview(req)
+}
+
+// RequestCleanup enforces explicit authorization and safety checks.
+func (s *SmartCleanerService) RequestCleanup(req cleanup.Request) (*cleanup.History, error) {
+	return s.cleanupSvc.Execute(req)
+}
+
+// RestoreCleanup restores quarantined files from a previous cleanup history entry.
+func (s *SmartCleanerService) RestoreCleanup(history cleanup.History) (int, error) {
+	return s.cleanupSvc.Restore(history)
+}
+
+// GetCleanupHistory returns recent cleanup operations.
+func (s *SmartCleanerService) GetCleanupHistory(limit int) ([]cleanup.History, error) {
+	return s.cleanupRepo.ListCleanupHistory(limit)
+}
+
+// GetSettings returns user settings stored in SQLite.
+func (s *SmartCleanerService) GetSettings() (*cleanup.UserSettings, error) {
+	return s.cleanupRepo.GetSettings()
+}
+
+// SaveSettings updates user settings in SQLite.
+func (s *SmartCleanerService) SaveSettings(settings cleanup.UserSettings) error {
+	return s.cleanupRepo.SaveSettings(&settings)
+}
+
+// GetProtectedDirectories returns configured protected directories.
+func (s *SmartCleanerService) GetProtectedDirectories() ([]cleanup.ProtectedDirectory, error) {
+	return s.cleanupRepo.ListProtectedDirs()
+}
