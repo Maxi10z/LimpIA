@@ -15,6 +15,9 @@ func FindEmptyFolders(rootPaths, excludePaths []string) []file.EmptyFolder {
 	var empty []file.EmptyFolder
 
 	for _, root := range rootPaths {
+		if len(root) == 2 && root[1] == ':' {
+			root = root + string(os.PathSeparator)
+		}
 		_ = filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
 			if err != nil || !d.IsDir() {
 				return nil

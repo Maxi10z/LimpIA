@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
 import { ShieldCheck, RotateCcw, Eye, Trash2 } from 'lucide-react'
 import { isWailsRuntime, smartCleanerApi } from '../services/api'
+import { useAppStore } from '../stores/useAppStore'
 import type { CleanupHistory, CleanupPreview } from '../types/models'
 import { formatBytes, formatDate } from '../utils/format'
 
 export function CleanupPage() {
+  const { pendingCleanupPaths, clearPendingCleanupPaths } = useAppStore()
   const [pathsText, setPathsText] = useState('')
   const [action, setAction] = useState<'quarantine' | 'recycle_bin'>('quarantine')
   const [preview, setPreview] = useState<CleanupPreview | null>(null)
@@ -12,6 +14,13 @@ export function CleanupPage() {
   const [history, setHistory] = useState<CleanupHistory[]>([])
   const [message, setMessage] = useState<string | null>(null)
   const wailsAvailable = isWailsRuntime()
+
+  useEffect(() => {
+    if (pendingCleanupPaths.length > 0) {
+      setPathsText(pendingCleanupPaths.join('\n'))
+      clearPendingCleanupPaths()
+    }
+  }, [pendingCleanupPaths, clearPendingCleanupPaths])
 
   const loadHistory = async () => {
     const rows = await smartCleanerApi.getCleanupHistory(20)

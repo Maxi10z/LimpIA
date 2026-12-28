@@ -38,6 +38,9 @@ func (w *Walker) Walk(
 	excluded := append(windows.CriticalSystemPaths(), opts.ExcludePaths...)
 
 	for _, root := range opts.RootPaths {
+		if len(root) == 2 && root[1] == ':' {
+			root = root + string(os.PathSeparator)
+		}
 		if ctx.Err() != nil {
 			progress.Status = scan.StatusCancelled
 			progress.ElapsedMs = time.Since(start).Milliseconds()

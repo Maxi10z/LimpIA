@@ -33,9 +33,12 @@ interface AppState {
   duplicates: DuplicateGroup[]
   settings: UserSettings
   scanProgress: ScanProgress | null
+  pendingCleanupPaths: string[]
   toggleTheme: () => void
   setSystemInfo: (info: SystemSummary, isDemo: boolean) => void
   setScanProgress: (progress: ScanProgress | null) => void
+  addPathsToCleanup: (paths: string[]) => void
+  clearPendingCleanupPaths: () => void
   hydrateFromBackend: () => Promise<void>
   loadScanResults: (scanId: number) => Promise<void>
   updateSettings: (next: Partial<UserSettings>) => Promise<void>
@@ -51,6 +54,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   duplicates: DEMO_DUPLICATES,
   settings: DEFAULT_SETTINGS,
   scanProgress: null,
+  pendingCleanupPaths: [],
   toggleTheme: () =>
     set((state) => {
       const next = state.theme === 'dark' ? 'light' : 'dark'
@@ -59,6 +63,11 @@ export const useAppStore = create<AppState>((set, get) => ({
     }),
   setSystemInfo: (info, isDemo) => set({ systemInfo: info, isDemoData: isDemo }),
   setScanProgress: (progress) => set({ scanProgress: progress }),
+  addPathsToCleanup: (paths) =>
+    set((state) => ({
+      pendingCleanupPaths: Array.from(new Set([...state.pendingCleanupPaths, ...paths])),
+    })),
+  clearPendingCleanupPaths: () => set({ pendingCleanupPaths: [] }),
   hydrateFromBackend: async () => {
     try {
       const [sysInfo, history, settings] = await Promise.all([

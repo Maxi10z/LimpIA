@@ -60,9 +60,13 @@ func (s *Service) GetSummary() (*SystemSummary, error) {
 		if err != nil {
 			continue
 		}
+		mount := p.Mountpoint
+		if runtime.GOOS == "windows" && len(mount) == 2 && mount[1] == ':' {
+			mount = mount + `\`
+		}
 		d := DriveInfo{
 			Device:      p.Device,
-			Mountpoint:  p.Mountpoint,
+			Mountpoint:  mount,
 			Fstype:      p.Fstype,
 			TotalBytes:  usage.Total,
 			UsedBytes:   usage.Used,

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Sparkles, RefreshCw } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
+import { Sparkles, RefreshCw, Trash2 } from 'lucide-react'
 import type { ColumnDef } from '@tanstack/react-table'
 import { DataTable } from '../components/ui/DataTable'
 import { useAppStore } from '../stores/useAppStore'
@@ -43,7 +44,8 @@ const columns: ColumnDef<RecommendationItem, unknown>[] = [
 ]
 
 export function RecommendationsPage() {
-  const { scanHistory } = useAppStore()
+  const { scanHistory, addPathsToCleanup } = useAppStore()
+  const navigate = useNavigate()
   const [items, setItems] = useState<RecommendationItem[]>([])
   const [categoryFilter, setCategoryFilter] = useState<string>('Todas')
   const [loading, setLoading] = useState(false)
@@ -83,14 +85,29 @@ export function RecommendationsPage() {
             Sugerencias de solo lectura: instaladores, temporales, videos pesados, duplicados y apps/juegos de gran tamaño.
           </p>
         </div>
-        <button
-          onClick={() => void loadRecommendations()}
-          disabled={!wailsAvailable || loading}
-          className="flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-60 disabled:cursor-not-allowed hover:bg-blue-500"
-        >
-          <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
-          {loading ? 'Analizando...' : 'Actualizar'}
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => {
+              const paths = filtered
+                .filter((i) => i.kind !== 'unused_app' && i.path)
+                .map((i) => i.path)
+              addPathsToCleanup(paths)
+              navigate('/cleanup')
+            }}
+            disabled={filtered.every((i) => i.kind === 'unused_app' || !i.path)}
+            className="flex items-center gap-2 rounded-lg border border-[var(--border-color)] bg-[var(--bg-secondary)] px-4 py-2 text-sm font-medium disabled:opacity-60 hover:bg-[var(--bg-tertiary)]"
+          >
+            <Trash2 className="h-4 w-4" /> Enviar a Limpieza
+          </button>
+          <button
+            onClick={() => void loadRecommendations()}
+            disabled={!wailsAvailable || loading}
+            className="flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-60 disabled:cursor-not-allowed hover:bg-blue-500"
+          >
+            <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+            {loading ? 'Analizando...' : 'Actualizar'}
+          </button>
+        </div>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-3">

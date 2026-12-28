@@ -1,3 +1,5 @@
+import { useNavigate } from 'react-router-dom'
+import { Trash2 } from 'lucide-react'
 import type { ColumnDef } from '@tanstack/react-table'
 import { DataTable } from '../components/ui/DataTable'
 import { useAppStore } from '../stores/useAppStore'
@@ -20,15 +22,38 @@ const columns: ColumnDef<FileEntry, unknown>[] = [
 ]
 
 export function OldFilesPage() {
-  const { oldFiles, settings, isDemoData } = useAppStore()
+  const { oldFiles, settings, isDemoData, addPathsToCleanup } = useAppStore()
+  const navigate = useNavigate()
+  const totalBytes = oldFiles.reduce((acc, f) => acc + f.sizeBytes, 0)
+
+  const handleSendToCleanup = () => {
+    addPathsToCleanup(oldFiles.map((f) => f.path))
+    navigate('/cleanup')
+  }
+
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-2xl font-semibold tracking-tight">Archivos antiguos</h2>
-        <p className="text-sm text-[var(--text-secondary)]">
-          Archivos sin modificaciones en los últimos {settings.oldFileThresholdDays} días.
-          {isDemoData ? ' Datos de demostración.' : ''}
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 className="text-2xl font-semibold tracking-tight">Archivos antiguos</h2>
+          <p className="text-sm text-[var(--text-secondary)]">
+            Archivos sin modificaciones en los últimos {settings.oldFileThresholdDays} días.
+            {isDemoData ? ' Datos de demostración.' : ''}
+          </p>
+        </div>
+        <div className="flex items-center gap-3">
+          <div className="rounded-lg border border-[var(--border-color)] bg-[var(--bg-secondary)] px-3 py-1.5 text-xs">
+            Espacio potencial:{' '}
+            <strong className="text-emerald-400">{formatBytes(totalBytes)}</strong>
+          </div>
+          <button
+            onClick={handleSendToCleanup}
+            disabled={oldFiles.length === 0}
+            className="flex items-center gap-2 rounded-lg bg-blue-600 px-3 py-2 text-xs font-medium text-white disabled:opacity-60 hover:bg-blue-500"
+          >
+            <Trash2 className="h-3.5 w-3.5" /> Enviar a Limpieza
+          </button>
+        </div>
       </div>
       <DataTable data={oldFiles} columns={columns} searchPlaceholder="Buscar archivos antiguos..." />
     </div>
