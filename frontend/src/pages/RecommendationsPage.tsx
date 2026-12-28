@@ -48,8 +48,29 @@ export function RecommendationsPage() {
   const navigate = useNavigate()
   const [items, setItems] = useState<RecommendationItem[]>([])
   const [categoryFilter, setCategoryFilter] = useState<string>('Todas')
+  const [selected, setSelected] = useState<Set<string>>(new Set())
   const [loading, setLoading] = useState(false)
   const wailsAvailable = isWailsRuntime()
+
+  const toggleRow = (id: string) => {
+    setSelected((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  const toggleAll = (ids: string[], checked: boolean) => {
+    setSelected((prev) => {
+      const next = new Set(prev)
+      for (const id of ids) {
+        if (checked) next.add(id)
+        else next.delete(id)
+      }
+      return next
+    })
+  }
 
   const loadRecommendations = async () => {
     setLoading(true)
@@ -74,6 +95,12 @@ export function RecommendationsPage() {
     categoryFilter === 'Todas' ? items : items.filter((i) => i.category === categoryFilter)
   const totalBytes = filtered.reduce((acc, i) => acc + i.sizeBytes, 0)
 
+  const targetItems =
+    selected.size > 0 ? filtered.filter((i) => selected.has(i.id)) : filtered
+  const cleanablePaths = targetItems
+    .filter((i) => i.kind !== 'unused_app' && i.path)
+    .map((i) => i.path)
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -88,16 +115,16 @@ export function RecommendationsPage() {
         <div className="flex items-center gap-2">
           <button
             onClick={() => {
-              const paths = filtered
-                .filter((i) => i.kind !== 'unused_app' && i.path)
-                .map((i) => i.path)
-              addPathsToCleanup(paths)
+              addPathsToCleanup(cleanablePaths)
               navigate('/cleanup')
             }}
-            disabled={filtered.every((i) => i.kind === 'unused_app' || !i.path)}
+            disabled={cleanablePaths.length === 0}
             className="flex items-center gap-2 rounded-lg border border-[var(--border-color)] bg-[var(--bg-secondary)] px-4 py-2 text-sm font-medium disabled:opacity-60 hover:bg-[var(--bg-tertiary)]"
           >
-            <Trash2 className="h-4 w-4" /> Enviar a Limpieza
+            <Trash2 className="h-4 w-4" />
+            {selected.size > 0
+              ? `Enviar seleccionados (${cleanablePaths.length})`
+              : 'Enviar todos a Limpieza'}
           </button>
           <button
             onClick={() => void loadRecommendations()}
@@ -147,6 +174,11 @@ export function RecommendationsPage() {
         data={filtered}
         columns={columns}
         searchPlaceholder="Buscar por nombre, categoría o motivo..."
+        selectable
+        getRowId={(r) => r.id}
+        selectedIds={selected}
+        onToggleRow={toggleRow}
+        onToggleAll={toggleAll}
       />
     </div>
   )
