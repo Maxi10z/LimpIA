@@ -62,6 +62,8 @@ export const smartCleanerApi = {
   findOldFiles: (scanId: number, thresholdDays: number, limit = 100) =>
     callBackend<FileEntry[]>('FindOldFiles', scanId, thresholdDays, limit),
   getDuplicates: (scanId: number) => callBackend<DuplicateGroup[]>('GetDuplicates', scanId),
+  findEmptyFolders: (rootPaths: string[]) =>
+    callBackend<{ path: string; modifiedAt: string }[]>('FindEmptyFolders', rootPaths),
   getCleanupHistory: (limit = 20) => callBackend<CleanupHistory[]>('GetCleanupHistory', limit),
   getSettings: () => callBackend<UserSettings>('GetSettings'),
   saveSettings: (settings: UserSettings) => callBackend<void>('SaveSettings', settings),

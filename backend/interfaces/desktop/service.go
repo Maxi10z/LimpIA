@@ -15,6 +15,7 @@ import (
 	"smartcleaner/backend/domain/file"
 	"smartcleaner/backend/domain/scan"
 	"smartcleaner/backend/infrastructure/database"
+	"smartcleaner/backend/infrastructure/filesystem"
 )
 
 // SmartCleanerService is the Wails v3 bound service exposed to the React frontend.
@@ -108,6 +109,11 @@ func (s *SmartCleanerService) FindOldFiles(scanID int64, thresholdDays int, limi
 // GetDuplicates returns detected duplicate groups for a scan.
 func (s *SmartCleanerService) GetDuplicates(scanID int64) ([]duplicate.Group, error) {
 	return s.dupRepo.ListByScan(scanID)
+}
+
+// FindEmptyFolders scans rootPaths for empty directories without modifying anything.
+func (s *SmartCleanerService) FindEmptyFolders(rootPaths []string) []file.EmptyFolder {
+	return filesystem.FindEmptyFolders(rootPaths, nil)
 }
 
 // GetSystemInfo returns real-time host and drive capacity information via gopsutil.
