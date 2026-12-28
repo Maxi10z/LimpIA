@@ -13,7 +13,7 @@ type stubFileRepo struct {
 	lastLimit   int
 }
 
-func (s *stubFileRepo) SaveBatch(_ []file.FileEntry) error               { return nil }
+func (s *stubFileRepo) SaveBatch(_ []file.FileEntry) error                     { return nil }
 func (s *stubFileRepo) ListByScan(_ int64, _, _ int) ([]file.FileEntry, error) { return nil, nil }
 func (s *stubFileRepo) FindLargeFiles(_ int64, minSizeBytes int64, limit int) ([]file.FileEntry, error) {
 	s.lastMinSize = minSizeBytes
