@@ -98,6 +98,17 @@ export interface CleanupHistory {
   executedAt: string
 }
 
+export interface RecommendationItem {
+  id: string
+  kind: 'installer' | 'temporary' | 'large_video' | 'duplicate' | 'old_large_file' | 'unused_app'
+  title: string
+  path: string
+  sizeBytes: number
+  risk: 'low' | 'medium' | 'high'
+  reason: string
+  category: string
+}
+
 export interface UserSettings {
   theme: 'dark' | 'light'
   minLargeFileBytes: number

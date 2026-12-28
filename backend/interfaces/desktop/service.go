@@ -8,14 +8,17 @@ import (
 	"smartcleaner/backend/application/analyzer"
 	"smartcleaner/backend/application/cleanup_manager"
 	"smartcleaner/backend/application/duplicate_detector"
+	"smartcleaner/backend/application/recommender"
 	"smartcleaner/backend/application/scanner"
 	"smartcleaner/backend/application/system_info"
 	"smartcleaner/backend/domain/cleanup"
 	"smartcleaner/backend/domain/duplicate"
 	"smartcleaner/backend/domain/file"
+	"smartcleaner/backend/domain/recommendation"
 	"smartcleaner/backend/domain/scan"
 	"smartcleaner/backend/infrastructure/database"
 	"smartcleaner/backend/infrastructure/filesystem"
+	"smartcleaner/backend/infrastructure/windows"
 )
 
 // SmartCleanerService is the Wails v3 bound service exposed to the React frontend.
@@ -114,6 +117,27 @@ func (s *SmartCleanerService) GetDuplicates(scanID int64) ([]duplicate.Group, er
 // FindEmptyFolders scans rootPaths for empty directories without modifying anything.
 func (s *SmartCleanerService) FindEmptyFolders(rootPaths []string) []file.EmptyFolder {
 	return filesystem.FindEmptyFolders(rootPaths, nil)
+}
+
+// GetInstalledApps returns large installed Windows applications and games (read-only).
+func (s *SmartCleanerService) GetInstalledApps() []windows.InstalledApp {
+	return windows.ListInstalledApps()
+}
+
+// GetRecommendations builds prioritized cleanup suggestions from scan data and installed apps.
+func (s *SmartCleanerService) GetRecommendations(scanID int64) []recommendation.Item {
+	var files []file.FileEntry
+	var dups []duplicate.Group
+	if scanID > 0 {
+		if f, err := s.fileRepo.ListByScan(scanID, 5000, 0); err == nil {
+			files = f
+		}
+		if d, err := s.dupRepo.ListByScan(scanID); err == nil {
+			dups = d
+		}
+	}
+	apps := windows.ListInstalledApps()
+	return recommender.NewService().Generate(files, dups, apps)
 }
 
 // GetSystemInfo returns real-time host and drive capacity information via gopsutil.
