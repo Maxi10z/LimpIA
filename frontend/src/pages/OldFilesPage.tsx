@@ -1,6 +1,6 @@
 import type { ColumnDef } from '@tanstack/react-table'
 import { DataTable } from '../components/ui/DataTable'
-import { DEMO_LARGE_FILES } from '../services/demoData'
+import { useAppStore } from '../stores/useAppStore'
 import type { FileEntry } from '../types/models'
 import { formatBytes, formatDate } from '../utils/format'
 
@@ -20,15 +20,17 @@ const columns: ColumnDef<FileEntry, unknown>[] = [
 ]
 
 export function OldFilesPage() {
+  const { oldFiles, settings, isDemoData } = useAppStore()
   return (
     <div className="space-y-6">
       <div>
         <h2 className="text-2xl font-semibold tracking-tight">Archivos antiguos</h2>
         <p className="text-sm text-[var(--text-secondary)]">
-          Archivos sin modificaciones recientes según el umbral configurado (180 días por defecto). Datos de demostración.
+          Archivos sin modificaciones en los últimos {settings.oldFileThresholdDays} días.
+          {isDemoData ? ' Datos de demostración.' : ''}
         </p>
       </div>
-      <DataTable data={DEMO_LARGE_FILES} columns={columns} searchPlaceholder="Buscar archivos antiguos..." />
+      <DataTable data={oldFiles} columns={columns} searchPlaceholder="Buscar archivos antiguos..." />
     </div>
   )
 }

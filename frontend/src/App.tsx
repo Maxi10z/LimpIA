@@ -11,13 +11,23 @@ import { CleanupPage } from './pages/CleanupPage'
 import { HistoryPage } from './pages/HistoryPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { useAppStore } from './stores/useAppStore'
+import { onScanProgress } from './services/api'
 
 export function App() {
   const hydrateFromBackend = useAppStore((s) => s.hydrateFromBackend)
+  const setScanProgress = useAppStore((s) => s.setScanProgress)
+  const loadScanResults = useAppStore((s) => s.loadScanResults)
 
   useEffect(() => {
     void hydrateFromBackend()
-  }, [hydrateFromBackend])
+    const unsubscribe = onScanProgress((progress) => {
+      setScanProgress(progress)
+      if (progress.status === 'completed' && progress.scanId > 0) {
+        void loadScanResults(progress.scanId)
+      }
+    })
+    return unsubscribe
+  }, [hydrateFromBackend, setScanProgress, loadScanResults])
 
   return (
     <BrowserRouter>

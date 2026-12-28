@@ -9,12 +9,16 @@ import type {
 } from '../types/models'
 
 type WailsCallFn = (method: string, ...args: unknown[]) => Promise<unknown>
+type WailsEventOnFn = (eventName: string, callback: (event: { data?: unknown }) => void) => () => void
 
 declare global {
   interface Window {
     wails?: {
       Call?: {
         ByName?: WailsCallFn
+      }
+      Events?: {
+        On?: WailsEventOnFn
       }
     }
   }
@@ -24,6 +28,18 @@ const SERVICE_PREFIX = 'smartcleaner/backend/interfaces/desktop.SmartCleanerServ
 
 export function isWailsRuntime(): boolean {
   return typeof window !== 'undefined' && typeof window.wails?.Call?.ByName === 'function'
+}
+
+export function onScanProgress(callback: (progress: ScanProgress) => void): () => void {
+  if (typeof window === 'undefined' || typeof window.wails?.Events?.On !== 'function') {
+    return () => {}
+  }
+  return window.wails.Events.On('scan:progress', (event) => {
+    const payload = (event?.data ?? event) as ScanProgress | undefined
+    if (payload && typeof payload === 'object') {
+      callback(payload)
+    }
+  })
 }
 
 async function callBackend<T>(method: string, ...args: unknown[]): Promise<T | null> {

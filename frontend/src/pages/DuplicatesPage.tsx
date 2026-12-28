@@ -1,6 +1,6 @@
 import type { ColumnDef } from '@tanstack/react-table'
 import { DataTable } from '../components/ui/DataTable'
-import { DEMO_DUPLICATES } from '../services/demoData'
+import { useAppStore } from '../stores/useAppStore'
 import type { DuplicateGroup } from '../types/models'
 import { formatBytes } from '../utils/format'
 
@@ -39,15 +39,17 @@ const columns: ColumnDef<DuplicateGroup, unknown>[] = [
 ]
 
 export function DuplicatesPage() {
+  const { duplicates, isDemoData } = useAppStore()
   return (
     <div className="space-y-6">
       <div>
         <h2 className="text-2xl font-semibold tracking-tight">Archivos duplicados</h2>
         <p className="text-sm text-[var(--text-secondary)]">
-          Comparación inicial por tamaño seguida de verificación criptográfica SHA-256. Datos de demostración.
+          Comparación inicial por tamaño seguida de verificación criptográfica SHA-256.
+          {isDemoData ? ' Datos de demostración.' : ''}
         </p>
       </div>
-      <DataTable data={DEMO_DUPLICATES} columns={columns} searchPlaceholder="Buscar por hash o ruta..." />
+      <DataTable data={duplicates} columns={columns} searchPlaceholder="Buscar por hash o ruta..." />
     </div>
   )
 }
