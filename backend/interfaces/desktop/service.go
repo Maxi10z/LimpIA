@@ -145,6 +145,18 @@ func (s *SmartCleanerService) GetSystemInfo() (*system_info.SystemSummary, error
 	return s.sysInfoSvc.GetSummary()
 }
 
+// SelectFolder opens a native OS folder picker dialog and returns the selected path.
+func (s *SmartCleanerService) SelectFolder() (string, error) {
+	if s.app == nil {
+		return "", nil
+	}
+	return s.app.Dialog.OpenFile().
+		CanChooseDirectories(true).
+		CanChooseFiles(false).
+		SetTitle("Seleccionar carpeta para escanear").
+		PromptForSingleSelection()
+}
+
 // PreviewCleanup validates candidate paths and returns a non-destructive preview.
 func (s *SmartCleanerService) PreviewCleanup(req cleanup.Request) (*cleanup.Preview, error) {
 	return s.cleanupSvc.BuildPreview(req)

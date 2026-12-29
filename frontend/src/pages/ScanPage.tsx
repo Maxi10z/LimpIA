@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Play, Square, ShieldAlert } from 'lucide-react'
+import { Play, Square, ShieldAlert, FolderPlus, X } from 'lucide-react'
 import { useAppStore } from '../stores/useAppStore'
 import { isWailsRuntime, smartCleanerApi } from '../services/api'
 import { formatBytes } from '../utils/format'
@@ -7,6 +7,7 @@ import { formatBytes } from '../utils/format'
 export function ScanPage() {
   const { systemInfo, scanProgress } = useAppStore()
   const [selectedDrives, setSelectedDrives] = useState<string[]>([])
+  const [customFolders, setCustomFolders] = useState<string[]>([])
   const [error, setError] = useState<string | null>(null)
   const wailsAvailable = isWailsRuntime()
   const isRunning = scanProgress?.status === 'running'
@@ -17,10 +18,26 @@ export function ScanPage() {
     )
   }
 
+  const handlePickFolder = async () => {
+    setError(null)
+    try {
+      const folder = await smartCleanerApi.selectFolder()
+      if (folder && !customFolders.includes(folder)) {
+        setCustomFolders((prev) => [...prev, folder])
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo abrir el selector de carpetas.')
+    }
+  }
+
+  const removeFolder = (folder: string) => {
+    setCustomFolders((prev) => prev.filter((f) => f !== folder))
+  }
+
   const handleStart = async () => {
     setError(null)
-    const roots =
-      selectedDrives.length > 0 ? selectedDrives : systemInfo.drives.map((d) => d.mountpoint)
+    const combined = [...selectedDrives, ...customFolders]
+    const roots = combined.length > 0 ? combined : systemInfo.drives.map((d) => d.mountpoint)
     try {
       await smartCleanerApi.startScan(roots)
     } catch (err) {
@@ -49,12 +66,19 @@ export function ScanPage() {
       <div className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-secondary)] p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h3 className="text-sm font-semibold">Unidades disponibles</h3>
+            <h3 className="text-sm font-semibold">Unidades y carpetas</h3>
             <p className="text-xs text-[var(--text-muted)]">
               Nunca se eliminarán archivos durante un análisis.
             </p>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            <button
+              onClick={() => void handlePickFolder()}
+              disabled={!wailsAvailable || isRunning}
+              className="flex items-center gap-2 rounded-lg border border-[var(--border-color)] bg-[var(--bg-tertiary)] px-3 py-2 text-sm font-medium text-[var(--text-primary)] disabled:opacity-60 disabled:cursor-not-allowed hover:bg-[var(--bg-primary)]"
+            >
+              <FolderPlus className="h-4 w-4" /> Seleccionar carpeta
+            </button>
             <button
               onClick={() => void handleStart()}
               disabled={!wailsAvailable || isRunning}
@@ -109,6 +133,31 @@ export function ScanPage() {
             )
           })}
         </div>
+
+        {customFolders.length > 0 && (
+          <div className="space-y-2">
+            <p className="text-xs font-medium text-[var(--text-secondary)]">
+              Carpetas seleccionadas ({customFolders.length})
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {customFolders.map((folder) => (
+                <span
+                  key={folder}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-blue-500/40 bg-blue-500/10 px-3 py-1 text-xs text-blue-300"
+                >
+                  <span className="font-mono">{folder}</span>
+                  <button
+                    onClick={() => removeFolder(folder)}
+                    aria-label={`Quitar ${folder}`}
+                    className="hover:text-white"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
 
         {error && (
           <div className="rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-400">

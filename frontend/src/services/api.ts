@@ -44,6 +44,7 @@ async function callBackend<T>(method: string, ...args: unknown[]): Promise<T | n
 
 export const smartCleanerApi = {
   getSystemInfo: () => callBackend<SystemSummary>('GetSystemInfo'),
+  selectFolder: () => callBackend<string>('SelectFolder'),
   getScanProgress: () => callBackend<ScanProgress>('GetScanProgress'),
   getScanHistory: (limit = 20) => callBackend<ScanHistory[]>('GetScanHistory', limit),
   getScanFiles: (scanId: number, limit = 100, offset = 0) =>
