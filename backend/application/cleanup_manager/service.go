@@ -85,21 +85,24 @@ func (s *Service) BuildPreview(req cleanup.Request) (*cleanup.Preview, error) {
 	return preview, nil
 }
 
-// Execute enforces explicit authorization and moves allowed files into quarantine.
-// Permanent deletion and direct recycle bin integration are not enabled yet.
+// Execute enforces explicit authorization and supports quarantine or Windows Recycle Bin.
+// Permanent deletion remains intentionally disabled for safety.
 func (s *Service) Execute(req cleanup.Request) (*cleanup.History, error) {
 	if !req.Authorized {
 		return nil, shared.ErrUnauthorizedOp
 	}
 
-	if req.Action != cleanup.ActionQuarantine {
+	if req.Action != cleanup.ActionQuarantine && req.Action != cleanup.ActionRecycleBin {
 		return nil, shared.ErrNotImplemented
 	}
 
 	protectedDirs := s.protectedDirs()
-	qDir := filepath.Join(s.quarantineRoot(), time.Now().UTC().Format("20060102T150405Z"))
-	if err := os.MkdirAll(qDir, 0o700); err != nil {
-		return nil, fmt.Errorf("create quarantine directory: %w", err)
+	var qDir string
+	if req.Action == cleanup.ActionQuarantine {
+		qDir = filepath.Join(s.quarantineRoot(), time.Now().UTC().Format("20060102T150405Z"))
+		if err := os.MkdirAll(qDir, 0o700); err != nil {
+			return nil, fmt.Errorf("create quarantine directory: %w", err)
+		}
 	}
 
 	var movedPaths []string
@@ -114,9 +117,15 @@ func (s *Service) Execute(req cleanup.Request) (*cleanup.History, error) {
 			continue
 		}
 
-		dst := filepath.Join(qDir, filepath.Base(p))
-		if err := os.Rename(p, dst); err != nil {
-			continue
+		if req.Action == cleanup.ActionQuarantine {
+			dst := filepath.Join(qDir, filepath.Base(p))
+			if err := os.Rename(p, dst); err != nil {
+				continue
+			}
+		} else {
+			if err := windows.MoveToRecycleBin(p); err != nil {
+				continue
+			}
 		}
 		movedPaths = append(movedPaths, p)
 		bytesMoved += info.Size()
@@ -124,7 +133,7 @@ func (s *Service) Execute(req cleanup.Request) (*cleanup.History, error) {
 
 	history := &cleanup.History{
 		ScanID:        req.ScanID,
-		Action:        cleanup.ActionQuarantine,
+		Action:        req.Action,
 		Status:        cleanup.StatusCompleted,
 		FileCount:     len(movedPaths),
 		BytesAffected: bytesMoved,

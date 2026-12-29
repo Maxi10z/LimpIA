@@ -14,12 +14,22 @@ interface DataTableProps<T> {
   data: T[]
   columns: ColumnDef<T, unknown>[]
   searchPlaceholder?: string
+  selectable?: boolean
+  getRowId?: (row: T) => string
+  selectedIds?: Set<string>
+  onToggleRow?: (id: string) => void
+  onToggleAll?: (ids: string[], checked: boolean) => void
 }
 
 export function DataTable<T>({
   data,
   columns,
   searchPlaceholder = 'Buscar...',
+  selectable = false,
+  getRowId,
+  selectedIds,
+  onToggleRow,
+  onToggleAll,
 }: DataTableProps<T>) {
   const [sorting, setSorting] = useState<SortingState>([])
   const [globalFilter, setGlobalFilter] = useState('')
@@ -34,6 +44,12 @@ export function DataTable<T>({
     getSortedRowModel: getSortedRowModel(),
     getFilteredRowModel: getFilteredRowModel(),
   })
+
+  const visibleRows = table.getRowModel().rows
+  const visibleIds =
+    selectable && getRowId ? visibleRows.map((r) => getRowId(r.original)) : []
+  const allVisibleSelected =
+    visibleIds.length > 0 && !!selectedIds && visibleIds.every((id) => selectedIds.has(id))
 
   return (
     <div className="space-y-3">
@@ -52,6 +68,17 @@ export function DataTable<T>({
           <thead className="border-b border-[var(--border-color)] bg-[var(--bg-tertiary)] text-xs uppercase text-[var(--text-secondary)]">
             {table.getHeaderGroups().map((hg) => (
               <tr key={hg.id}>
+                {selectable && (
+                  <th className="w-10 px-4 py-3">
+                    <input
+                      type="checkbox"
+                      aria-label="Seleccionar todos"
+                      checked={allVisibleSelected}
+                      onChange={(e) => onToggleAll?.(visibleIds, e.target.checked)}
+                      className="h-4 w-4 cursor-pointer accent-blue-600"
+                    />
+                  </th>
+                )}
                 {hg.headers.map((header) => (
                   <th
                     key={header.id}
@@ -68,25 +95,43 @@ export function DataTable<T>({
             ))}
           </thead>
           <tbody className="divide-y divide-[var(--border-color)]">
-            {table.getRowModel().rows.length === 0 ? (
+            {visibleRows.length === 0 ? (
               <tr>
                 <td
-                  colSpan={columns.length}
+                  colSpan={columns.length + (selectable ? 1 : 0)}
                   className="px-4 py-8 text-center text-[var(--text-muted)]"
                 >
                   No hay resultados para mostrar.
                 </td>
               </tr>
             ) : (
-              table.getRowModel().rows.map((row) => (
-                <tr key={row.id} className="hover:bg-[var(--bg-tertiary)]/50">
-                  {row.getVisibleCells().map((cell) => (
-                    <td key={cell.id} className="px-4 py-3">
-                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                    </td>
-                  ))}
-                </tr>
-              ))
+              visibleRows.map((row) => {
+                const id = selectable && getRowId ? getRowId(row.original) : ''
+                const checked = !!(selectable && selectedIds?.has(id))
+                return (
+                  <tr
+                    key={row.id}
+                    className={checked ? 'bg-blue-500/10' : 'hover:bg-[var(--bg-tertiary)]/50'}
+                  >
+                    {selectable && (
+                      <td className="px-4 py-3">
+                        <input
+                          type="checkbox"
+                          aria-label={`Seleccionar ${id}`}
+                          checked={checked}
+                          onChange={() => onToggleRow?.(id)}
+                          className="h-4 w-4 cursor-pointer accent-blue-600"
+                        />
+                      </td>
+                    )}
+                    {row.getVisibleCells().map((cell) => (
+                      <td key={cell.id} className="px-4 py-3">
+                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                      </td>
+                    ))}
+                  </tr>
+                )
+              })
             )}
           </tbody>
         </table>

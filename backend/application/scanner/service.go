@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"smartcleaner/backend/application/duplicate_detector"
 	"smartcleaner/backend/domain/file"
 	"smartcleaner/backend/domain/scan"
 	"smartcleaner/backend/infrastructure/filesystem"
@@ -17,6 +18,7 @@ type Service struct {
 	walker   *filesystem.Walker
 	scanRepo scan.Repository
 	fileRepo file.Repository
+	dupSvc   *duplicate_detector.Service
 	logger   *slog.Logger
 
 	mu         sync.Mutex
@@ -25,11 +27,18 @@ type Service struct {
 	progress   scan.Progress
 }
 
-func NewService(walker *filesystem.Walker, scanRepo scan.Repository, fileRepo file.Repository, logger *slog.Logger) *Service {
+func NewService(
+	walker *filesystem.Walker,
+	scanRepo scan.Repository,
+	fileRepo file.Repository,
+	dupSvc *duplicate_detector.Service,
+	logger *slog.Logger,
+) *Service {
 	return &Service{
 		walker:   walker,
 		scanRepo: scanRepo,
 		fileRepo: fileRepo,
+		dupSvc:   dupSvc,
 		logger:   logger,
 	}
 }
@@ -56,6 +65,7 @@ func (s *Service) Start(opts scan.Options, emitProgress func(scan.Progress)) (in
 		s.mu.Unlock()
 		return 0, err
 	}
+	history.ID = scanID
 
 	ctx, cancel := context.WithCancel(context.Background())
 	s.running = true
@@ -76,6 +86,7 @@ func (s *Service) Start(opts scan.Options, emitProgress func(scan.Progress)) (in
 
 		const batchSize = 200
 		batch := make([]file.FileEntry, 0, batchSize)
+		var allFiles []file.FileEntry
 
 		flush := func() {
 			if len(batch) == 0 {
@@ -101,12 +112,30 @@ func (s *Service) Start(opts scan.Options, emitProgress func(scan.Progress)) (in
 			},
 			func(entry file.FileEntry) {
 				batch = append(batch, entry)
+				if opts.ComputeDuplicates && !entry.IsDir && !entry.IsInaccessible {
+					allFiles = append(allFiles, entry)
+				}
 				if len(batch) >= batchSize {
 					flush()
 				}
 			},
 		)
 		flush()
+
+		if opts.ComputeDuplicates && s.dupSvc != nil && finalProgress.Status == scan.StatusCompleted {
+			groups, err := s.dupSvc.Detect(scanID, allFiles)
+			if err != nil {
+				s.logger.Error("failed to detect duplicates", "scanId", scanID, "error", err)
+			} else {
+				var dupCount, recoverable int64
+				for _, g := range groups {
+					dupCount += int64(g.FileCount - 1)
+					recoverable += g.RecoverableBytes
+				}
+				history.DuplicatesFound = dupCount
+				history.RecoverableBytes = recoverable
+			}
+		}
 
 		completed := time.Now()
 		history.CompletedAt = &completed

@@ -1,37 +1,44 @@
+import { Call, Events } from '@wailsio/runtime'
 import type {
   CleanupHistory,
+  CleanupPreview,
   DuplicateGroup,
   FileEntry,
+  RecommendationItem,
   ScanHistory,
   ScanProgress,
   SystemSummary,
   UserSettings,
 } from '../types/models'
 
-type WailsCallFn = (method: string, ...args: unknown[]) => Promise<unknown>
-
-declare global {
-  interface Window {
-    wails?: {
-      Call?: {
-        ByName?: WailsCallFn
-      }
-    }
-  }
-}
-
 const SERVICE_PREFIX = 'smartcleaner/backend/interfaces/desktop.SmartCleanerService'
 
 export function isWailsRuntime(): boolean {
-  return typeof window !== 'undefined' && typeof window.wails?.Call?.ByName === 'function'
+  return (
+    typeof window !== 'undefined' &&
+    (window.location.protocol === 'wails:' ||
+      window.location.hostname === 'wails.localhost' ||
+      '_wails' in window)
+  )
+}
+
+export function onScanProgress(callback: (progress: ScanProgress) => void): () => void {
+  if (!isWailsRuntime()) {
+    return () => {}
+  }
+  return Events.On('scan:progress', (event) => {
+    const payload = (event?.data ?? event) as ScanProgress | undefined
+    if (payload && typeof payload === 'object') {
+      callback(payload)
+    }
+  })
 }
 
 async function callBackend<T>(method: string, ...args: unknown[]): Promise<T | null> {
   if (!isWailsRuntime()) {
     return null
   }
-  const fn = window.wails!.Call!.ByName!
-  const result = await fn(`${SERVICE_PREFIX}.${method}`, ...args)
+  const result = await Call.ByName(`${SERVICE_PREFIX}.${method}`, ...args)
   return result as T
 }
 
@@ -46,7 +53,24 @@ export const smartCleanerApi = {
   findOldFiles: (scanId: number, thresholdDays: number, limit = 100) =>
     callBackend<FileEntry[]>('FindOldFiles', scanId, thresholdDays, limit),
   getDuplicates: (scanId: number) => callBackend<DuplicateGroup[]>('GetDuplicates', scanId),
+  findEmptyFolders: (rootPaths: string[]) =>
+    callBackend<{ path: string; modifiedAt: string }[]>('FindEmptyFolders', rootPaths),
+  getRecommendations: (scanId: number) =>
+    callBackend<RecommendationItem[]>('GetRecommendations', scanId),
   getCleanupHistory: (limit = 20) => callBackend<CleanupHistory[]>('GetCleanupHistory', limit),
+  previewCleanup: (paths: string[], action: 'quarantine' | 'recycle_bin') =>
+    callBackend<CleanupPreview>('PreviewCleanup', {
+      paths,
+      action,
+      authorized: false,
+    }),
+  requestCleanup: (paths: string[], action: 'quarantine' | 'recycle_bin', authorized: boolean) =>
+    callBackend<CleanupHistory>('RequestCleanup', {
+      paths,
+      action,
+      authorized,
+    }),
+  restoreCleanup: (history: CleanupHistory) => callBackend<number>('RestoreCleanup', history),
   getSettings: () => callBackend<UserSettings>('GetSettings'),
   saveSettings: (settings: UserSettings) => callBackend<void>('SaveSettings', settings),
   startScan: (rootPaths: string[], excludePaths: string[] = []) =>

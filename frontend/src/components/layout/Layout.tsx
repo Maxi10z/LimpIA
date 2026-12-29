@@ -12,11 +12,13 @@ import {
   Sun,
   Moon,
   ShieldCheck,
+  Sparkles,
 } from 'lucide-react'
 import { useAppStore } from '../../stores/useAppStore'
 
 const navItems = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard },
+  { to: '/recommendations', label: 'Recomendaciones', icon: Sparkles },
   { to: '/scan', label: 'Análisis del sistema', icon: HardDrive },
   { to: '/old-files', label: 'Archivos antiguos', icon: Clock },
   { to: '/duplicates', label: 'Archivos duplicados', icon: Copy },

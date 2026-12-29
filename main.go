@@ -50,9 +50,9 @@ func main() {
 	walker := filesystem.NewWalker()
 	hasher := hashing.NewSHA256Hasher()
 
-	scannerSvc := scanner.NewService(walker, scanRepo, fileRepo, logger)
-	analyzerSvc := analyzer.NewService(fileRepo)
 	dupSvc := duplicate_detector.NewService(hasher, dupRepo)
+	scannerSvc := scanner.NewService(walker, scanRepo, fileRepo, dupSvc, logger)
+	analyzerSvc := analyzer.NewService(fileRepo)
 	cleanupSvc := cleanup_manager.NewService(cleanupRepo)
 	sysInfoSvc := system_info.NewService()
 

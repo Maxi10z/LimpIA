@@ -1,8 +1,41 @@
+import { useState } from 'react'
 import { Play, Square, ShieldAlert } from 'lucide-react'
 import { useAppStore } from '../stores/useAppStore'
+import { isWailsRuntime, smartCleanerApi } from '../services/api'
+import { formatBytes } from '../utils/format'
 
 export function ScanPage() {
   const { systemInfo, scanProgress } = useAppStore()
+  const [selectedDrives, setSelectedDrives] = useState<string[]>([])
+  const [error, setError] = useState<string | null>(null)
+  const wailsAvailable = isWailsRuntime()
+  const isRunning = scanProgress?.status === 'running'
+
+  const toggleDrive = (mountpoint: string) => {
+    setSelectedDrives((prev) =>
+      prev.includes(mountpoint) ? prev.filter((p) => p !== mountpoint) : [...prev, mountpoint],
+    )
+  }
+
+  const handleStart = async () => {
+    setError(null)
+    const roots =
+      selectedDrives.length > 0 ? selectedDrives : systemInfo.drives.map((d) => d.mountpoint)
+    try {
+      await smartCleanerApi.startScan(roots)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo iniciar el escaneo.')
+    }
+  }
+
+  const handleCancel = async () => {
+    setError(null)
+    try {
+      await smartCleanerApi.cancelScan()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo cancelar el escaneo.')
+    }
+  }
 
   return (
     <div className="space-y-6">
@@ -23,14 +56,16 @@ export function ScanPage() {
           </div>
           <div className="flex gap-2">
             <button
-              disabled
-              className="flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white opacity-60 cursor-not-allowed"
+              onClick={() => void handleStart()}
+              disabled={!wailsAvailable || isRunning}
+              className="flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-60 disabled:cursor-not-allowed hover:bg-blue-500"
             >
               <Play className="h-4 w-4" /> Iniciar escaneo
             </button>
             <button
-              disabled
-              className="flex items-center gap-2 rounded-lg border border-[var(--border-color)] px-4 py-2 text-sm font-medium text-[var(--text-secondary)] opacity-60 cursor-not-allowed"
+              onClick={() => void handleCancel()}
+              disabled={!wailsAvailable || !isRunning}
+              className="flex items-center gap-2 rounded-lg border border-[var(--border-color)] px-4 py-2 text-sm font-medium text-[var(--text-secondary)] disabled:opacity-60 disabled:cursor-not-allowed hover:bg-[var(--bg-tertiary)]"
             >
               <Square className="h-4 w-4" /> Cancelar
             </button>
@@ -38,33 +73,65 @@ export function ScanPage() {
         </div>
 
         <div className="grid gap-3 md:grid-cols-2">
-          {systemInfo.drives.map((d) => (
-            <div
-              key={d.device}
-              className="rounded-lg border border-[var(--border-color)] bg-[var(--bg-tertiary)] p-4"
-            >
-              <div className="flex items-center justify-between">
-                <span className="font-semibold">{d.device}</span>
-                <span className="text-xs text-[var(--text-muted)]">{d.fstype}</span>
-              </div>
-              <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-700/50">
-                <div
-                  className="h-full rounded-full bg-blue-500"
-                  style={{ width: `${Math.min(100, d.usedPercent)}%` }}
-                />
-              </div>
-              <p className="mt-1.5 text-xs text-[var(--text-secondary)]">
-                {d.usedPercent.toFixed(1)}% utilizado
-              </p>
-            </div>
-          ))}
+          {systemInfo.drives.map((d) => {
+            const checked = selectedDrives.includes(d.mountpoint)
+            return (
+              <label
+                key={d.device}
+                className={`cursor-pointer rounded-lg border p-4 transition-colors ${
+                  checked
+                    ? 'border-blue-500 bg-blue-500/10'
+                    : 'border-[var(--border-color)] bg-[var(--bg-tertiary)]'
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => toggleDrive(d.mountpoint)}
+                      className="accent-blue-600"
+                    />
+                    <span className="font-semibold">{d.device}</span>
+                  </div>
+                  <span className="text-xs text-[var(--text-muted)]">{d.fstype}</span>
+                </div>
+                <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-700/50">
+                  <div
+                    className="h-full rounded-full bg-blue-500"
+                    style={{ width: `${Math.min(100, d.usedPercent)}%` }}
+                  />
+                </div>
+                <p className="mt-1.5 text-xs text-[var(--text-secondary)]">
+                  {d.usedPercent.toFixed(1)}% utilizado · {formatBytes(d.freeBytes)} libres
+                </p>
+              </label>
+            )
+          })}
         </div>
+
+        {error && (
+          <div className="rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-400">
+            {error}
+          </div>
+        )}
 
         <div className="flex items-start gap-3 rounded-lg border border-blue-500/30 bg-blue-500/10 p-3 text-xs text-blue-300">
           <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
-          <span>
-            Estado actual: {scanProgress ? scanProgress.status : 'En espera'}. La ejecución en tiempo real se activa al enlazar con el binario Wails v3.
-          </span>
+          <div className="space-y-1">
+            <p>
+              Estado actual: <strong>{scanProgress ? scanProgress.status : 'En espera'}</strong>
+              {!wailsAvailable && ' (ejecuta la app desde Wails v3 para habilitar el escaneo real).'}
+            </p>
+            {scanProgress && (
+              <p className="text-[var(--text-secondary)]">
+                Archivos: {scanProgress.filesScanned.toLocaleString('es-ES')} · Carpetas:{' '}
+                {scanProgress.dirsScanned.toLocaleString('es-ES')} · Volumen:{' '}
+                {formatBytes(scanProgress.bytesScanned)}
+                {scanProgress.currentPath ? ` · ${scanProgress.currentPath}` : ''}
+              </p>
+            )}
+          </div>
         </div>
       </div>
     </div>
