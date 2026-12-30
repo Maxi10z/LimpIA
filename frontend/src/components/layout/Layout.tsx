@@ -11,10 +11,10 @@ import {
   Settings,
   Sun,
   Moon,
-  ShieldCheck,
   Sparkles,
 } from 'lucide-react'
 import { useAppStore } from '../../stores/useAppStore'
+import logo from '../../assets/logo.png'
 
 const navItems = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard },
@@ -37,9 +37,7 @@ export function Layout() {
       {/* Sidebar */}
       <aside className="flex w-64 shrink-0 flex-col border-r border-[var(--border-color)] bg-[var(--bg-secondary)]">
         <div className="flex h-16 items-center gap-3 border-b border-[var(--border-color)] px-5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-600 text-white">
-            <ShieldCheck className="h-5 w-5" />
-          </div>
+          <img src={logo} alt="SmartCleaner logo" className="h-9 w-9 rounded-lg object-contain" />
           <div>
             <h1 className="text-sm font-semibold tracking-tight">SmartCleaner</h1>
             <p className="text-[11px] text-[var(--text-muted)]">v0.1.0 · Modo seguro</p>
