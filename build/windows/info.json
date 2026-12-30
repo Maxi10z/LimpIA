@@ -5,9 +5,9 @@
   "info": {
     "0000": {
       "ProductVersion": "0.1.0",
-      "CompanyName": "SmartCleaner",
-      "FileDescription": "SmartCleaner",
-      "ProductName": "SmartCleaner",
+      "CompanyName": "LimpIA",
+      "FileDescription": "LimpIA",
+      "ProductName": "LimpIA",
       "Comments": "Análisis seguro de almacenamiento y recuperación de espacio para Windows"
     }
   }

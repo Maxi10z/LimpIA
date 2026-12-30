@@ -37,9 +37,9 @@ export function Layout() {
       {/* Sidebar */}
       <aside className="flex w-64 shrink-0 flex-col border-r border-[var(--border-color)] bg-[var(--bg-secondary)]">
         <div className="flex h-16 items-center gap-3 border-b border-[var(--border-color)] px-5">
-          <img src={logo} alt="SmartCleaner logo" className="h-9 w-9 rounded-lg object-contain" />
+          <img src={logo} alt="LimpIA logo" className="h-9 w-9 rounded-lg object-contain" />
           <div>
-            <h1 className="text-sm font-semibold tracking-tight">SmartCleaner</h1>
+            <h1 className="text-sm font-semibold tracking-tight">LimpIA</h1>
             <p className="text-[11px] text-[var(--text-muted)]">v0.1.0 · Modo seguro</p>
           </div>
         </div>

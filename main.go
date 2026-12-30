@@ -70,7 +70,7 @@ func main() {
 	)
 
 	app := application.New(application.Options{
-		Name:        "SmartCleaner",
+		Name:        "LimpIA",
 		Description: "Análisis seguro de almacenamiento y recuperación de espacio para Windows",
 		Services: []application.Service{
 			application.NewService(desktopSvc),
@@ -84,7 +84,7 @@ func main() {
 
 	app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name:             "main",
-		Title:            "SmartCleaner",
+		Title:            "LimpIA",
 		Width:            1280,
 		Height:           800,
 		MinWidth:         960,
