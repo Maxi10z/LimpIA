@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Play, Square, ShieldAlert, FolderPlus, X } from 'lucide-react'
+import { Play, Square, ShieldAlert, FolderPlus, X, Sparkles } from 'lucide-react'
 import { useAppStore } from '../stores/useAppStore'
 import { isWailsRuntime, smartCleanerApi } from '../services/api'
 import { formatBytes } from '../utils/format'
@@ -27,6 +27,30 @@ export function ScanPage() {
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudo abrir el selector de carpetas.')
+    }
+  }
+
+  const handleAddTempLocations = async () => {
+    setError(null)
+    try {
+      const tempDirs = await smartCleanerApi.getTempLocations()
+      if (tempDirs && tempDirs.length > 0) {
+        setCustomFolders((prev) => {
+          const next = [...prev]
+          for (const dir of tempDirs) {
+            if (!next.includes(dir)) {
+              next.push(dir)
+            }
+          }
+          return next
+        })
+      }
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'No se pudieron obtener las carpetas temporales de Windows.',
+      )
     }
   }
 
@@ -72,6 +96,13 @@ export function ScanPage() {
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
+            <button
+              onClick={() => void handleAddTempLocations()}
+              disabled={!wailsAvailable || isRunning}
+              className="flex items-center gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm font-medium text-amber-300 disabled:opacity-60 disabled:cursor-not-allowed hover:bg-amber-500/20"
+            >
+              <Sparkles className="h-4 w-4" /> Temporales (%TEMP%, Prefetch)
+            </button>
             <button
               onClick={() => void handlePickFolder()}
               disabled={!wailsAvailable || isRunning}

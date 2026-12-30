@@ -187,6 +187,11 @@ func (s *SmartCleanerService) SaveSettings(settings cleanup.UserSettings) error 
 	return s.cleanupRepo.SaveSettings(&settings)
 }
 
+// GetTempLocations returns existing Windows temporary and cache folders (%TEMP%, Temp, Prefetch, etc.).
+func (s *SmartCleanerService) GetTempLocations() []string {
+	return windows.TempLocations()
+}
+
 // GetProtectedDirectories returns configured protected directories.
 func (s *SmartCleanerService) GetProtectedDirectories() ([]cleanup.ProtectedDirectory, error) {
 	return s.cleanupRepo.ListProtectedDirs()

@@ -14,4 +14,13 @@ func TestIsProtectedPath(t *testing.T) {
 	if IsProtectedPath(`D:\Downloads\sample.zip`, protected) {
 		t.Fatalf("expected unrelated path not to be protected")
 	}
+	if IsProtectedPath(`C:\Windows\Temp\abc.tmp`, protected) {
+		t.Fatalf("expected Windows\\Temp to be allowed for scanning and cleanup")
+	}
+	if IsProtectedPath(`C:\Windows\Prefetch\APP.pf`, protected) {
+		t.Fatalf("expected Windows\\Prefetch to be allowed for scanning and cleanup")
+	}
+	if IsProtectedPath(`C:\Windows\SoftwareDistribution\Download\pkg.cab`, protected) {
+		t.Fatalf("expected Windows Update download cache to be allowed")
+	}
 }
