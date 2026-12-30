@@ -106,7 +106,7 @@ func (w *Walker) Walk(
 					ModifiedAt: info.ModTime(),
 					IsDir:      d.IsDir(),
 					IsSymlink:  isSymlink,
-					Category:   classifyByExtension(d.Name()),
+					Category:   classifyFile(d.Name(), path),
 					RecordedAt: time.Now(),
 				})
 			}
@@ -140,6 +140,25 @@ func (w *Walker) Walk(
 	return progress, nil
 }
 
+func classifyFile(name, fullPath string) file.Category {
+	lowerPath := strings.ToLower(filepath.Clean(fullPath))
+	switch {
+	case strings.Contains(lowerPath, `\windows\temp\`) ||
+		strings.Contains(lowerPath, `\appdata\local\temp\`) ||
+		strings.Contains(lowerPath, `\crashdumps\`) ||
+		strings.HasSuffix(lowerPath, `\windows\temp`) ||
+		strings.HasSuffix(lowerPath, `\appdata\local\temp`):
+		return file.CategoryTemporary
+	case strings.Contains(lowerPath, `\windows\prefetch\`) ||
+		strings.Contains(lowerPath, `\softwaredistribution\download\`) ||
+		strings.Contains(lowerPath, `\inetcache\`) ||
+		strings.HasSuffix(lowerPath, `\windows\prefetch`) ||
+		strings.HasSuffix(lowerPath, `\softwaredistribution\download`):
+		return file.CategoryCache
+	}
+	return classifyByExtension(name)
+}
+
 func classifyByExtension(name string) file.Category {
 	switch strings.ToLower(filepath.Ext(name)) {
 	case ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".txt", ".md":
@@ -154,9 +173,9 @@ func classifyByExtension(name string) file.Category {
 		return file.CategoryArchive
 	case ".msi", ".dmg", ".pkg", ".deb":
 		return file.CategoryInstaller
-	case ".tmp", ".temp", ".bak", ".old", ".dmp":
+	case ".tmp", ".temp", ".bak", ".old", ".dmp", ".log":
 		return file.CategoryTemporary
-	case ".cache":
+	case ".cache", ".pf":
 		return file.CategoryCache
 	case ".exe", ".dll", ".sys":
 		return file.CategoryExecutable

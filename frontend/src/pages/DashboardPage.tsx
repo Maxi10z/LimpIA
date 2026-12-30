@@ -12,10 +12,11 @@ import {
 } from 'recharts'
 import { useAppStore } from '../stores/useAppStore'
 import { DEMO_STORAGE_CATEGORIES } from '../services/demoData'
-import { formatBytes } from '../utils/format'
+import { formatBytes, formatDate } from '../utils/format'
 
 export function DashboardPage() {
-  const { systemInfo } = useAppStore()
+  const { systemInfo, scanHistory, isDemoData } = useAppStore()
+  const latestScan = scanHistory.length > 0 ? scanHistory[0] : null
   const usedPercent =
     systemInfo.totalBytes > 0
       ? ((systemInfo.usedBytes / systemInfo.totalBytes) * 100).toFixed(1)
@@ -25,7 +26,7 @@ export function DashboardPage() {
     {
       label: 'Capacidad total',
       value: formatBytes(systemInfo.totalBytes),
-      sub: `${systemInfo.drives.length} unidades detectadas`,
+      sub: `${systemInfo.drives.length} unidad(es) detectada(s)`,
       icon: HardDrive,
     },
     {
@@ -42,26 +43,26 @@ export function DashboardPage() {
     },
     {
       label: 'Último análisis',
-      value: '20 dic 2026',
-      sub: 'Datos de demostración',
+      value: latestScan ? formatDate(latestScan.completedAt ?? latestScan.startedAt) : 'Sin análisis',
+      sub: latestScan ? `Estado: ${latestScan.status}` : isDemoData ? 'Datos de demostración' : 'Ejecuta tu primer escaneo',
       icon: Clock,
     },
     {
       label: 'Archivos encontrados',
-      value: '48,210',
-      sub: 'En el último escaneo (demo)',
+      value: latestScan ? latestScan.filesFound.toLocaleString('es-ES') : '0',
+      sub: isDemoData ? 'En el último escaneo (demo)' : 'En el último escaneo',
       icon: FileSearch,
     },
     {
       label: 'Duplicados identificados',
-      value: '342',
-      sub: 'Agrupados por SHA-256 (demo)',
+      value: latestScan ? latestScan.duplicatesFound.toLocaleString('es-ES') : '0',
+      sub: isDemoData ? 'Agrupados por SHA-256 (demo)' : 'Agrupados por SHA-256',
       icon: Copy,
     },
     {
       label: 'Espacio recuperable',
-      value: '14.2 GB',
-      sub: 'Estimación segura (demo)',
+      value: latestScan ? formatBytes(latestScan.recoverableBytes) : '0 B',
+      sub: isDemoData ? 'Estimación segura (demo)' : 'Estimación segura',
       icon: Sparkles,
     },
   ]

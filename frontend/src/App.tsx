@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route } from 'react-router-dom'
 import { Layout } from './components/layout/Layout'
 import { DashboardPage } from './pages/DashboardPage'
 import { RecommendationsPage } from './pages/RecommendationsPage'
+import { TempFilesPage } from './pages/TempFilesPage'
 import { ScanPage } from './pages/ScanPage'
 import { OldFilesPage } from './pages/OldFilesPage'
 import { DuplicatesPage } from './pages/DuplicatesPage'
@@ -13,6 +14,7 @@ import { HistoryPage } from './pages/HistoryPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { useAppStore } from './stores/useAppStore'
 import { onScanProgress } from './services/api'
+import { SafetyChatDrawer } from './components/assistant/SafetyChatDrawer'
 
 export function App() {
   const hydrateFromBackend = useAppStore((s) => s.hydrateFromBackend)
@@ -36,6 +38,7 @@ export function App() {
         <Route path="/" element={<Layout />}>
           <Route index element={<DashboardPage />} />
           <Route path="recommendations" element={<RecommendationsPage />} />
+          <Route path="temp-files" element={<TempFilesPage />} />
           <Route path="scan" element={<ScanPage />} />
           <Route path="old-files" element={<OldFilesPage />} />
           <Route path="duplicates" element={<DuplicatesPage />} />
@@ -46,6 +49,7 @@ export function App() {
           <Route path="settings" element={<SettingsPage />} />
         </Route>
       </Routes>
+      <SafetyChatDrawer />
     </BrowserRouter>
   )
 }
