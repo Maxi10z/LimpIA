@@ -1,11 +1,17 @@
 package desktop
 
 import (
+	"io/fs"
 	"log/slog"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"smartcleaner/backend/application/analyzer"
+	"smartcleaner/backend/application/assistant"
 	"smartcleaner/backend/application/cleanup_manager"
 	"smartcleaner/backend/application/duplicate_detector"
 	"smartcleaner/backend/application/recommender"
@@ -190,6 +196,63 @@ func (s *SmartCleanerService) SaveSettings(settings cleanup.UserSettings) error 
 // GetTempLocations returns existing Windows temporary and cache folders (%TEMP%, Temp, Prefetch, etc.).
 func (s *SmartCleanerService) GetTempLocations() []string {
 	return windows.TempLocations()
+}
+
+// ScanTempFiles scans all known Windows temporary and cache folders directly (read-only)
+// and returns the discovered files sorted by size descending.
+// Pass limit <= 0 to return all discovered files without capping.
+func (s *SmartCleanerService) ScanTempFiles(limit int) []file.FileEntry {
+	roots := windows.TempLocations()
+	var results []file.FileEntry
+	seen := make(map[string]bool)
+
+	for _, root := range roots {
+		_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, walkErr error) error {
+			if walkErr != nil || d.IsDir() {
+				return nil
+			}
+			key := strings.ToLower(filepath.Clean(path))
+			if seen[key] {
+				return nil
+			}
+			info, err := d.Info()
+			if err != nil {
+				return nil
+			}
+			seen[key] = true
+			category := file.CategoryTemporary
+			lowerPath := strings.ToLower(path)
+			if strings.Contains(lowerPath, `\windows\prefetch`) ||
+				strings.Contains(lowerPath, `\softwaredistribution\download`) ||
+				strings.Contains(lowerPath, `\inetcache`) ||
+				strings.ToLower(filepath.Ext(d.Name())) == ".pf" {
+				category = file.CategoryCache
+			}
+			results = append(results, file.FileEntry{
+				Name:       d.Name(),
+				Path:       path,
+				Extension:  strings.ToLower(filepath.Ext(d.Name())),
+				SizeBytes:  info.Size(),
+				ModifiedAt: info.ModTime(),
+				Category:   category,
+				RecordedAt: time.Now(),
+			})
+			return nil
+		})
+	}
+
+	sort.Slice(results, func(i, j int) bool {
+		return results[i].SizeBytes > results[j].SizeBytes
+	})
+	if limit > 0 && len(results) > limit {
+		results = results[:limit]
+	}
+	return results
+}
+
+// AskAboutFile evaluates whether a file path is safe to delete and answers the user's question.
+func (s *SmartCleanerService) AskAboutFile(question string, targetPath string) assistant.Reply {
+	return assistant.NewService().Ask(question, targetPath, nil)
 }
 
 // GetProtectedDirectories returns configured protected directories.

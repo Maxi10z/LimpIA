@@ -42,9 +42,22 @@ async function callBackend<T>(method: string, ...args: unknown[]): Promise<T | n
   return result as T
 }
 
+export interface AssistantReply {
+  answer: string
+  risk: 'low' | 'medium' | 'high' | 'blocked'
+  safeToDelete: boolean
+  summary: string
+  path?: string
+  safePaths?: string[]
+  reviewPaths?: string[]
+}
+
 export const smartCleanerApi = {
   getSystemInfo: () => callBackend<SystemSummary>('GetSystemInfo'),
   getTempLocations: () => callBackend<string[]>('GetTempLocations'),
+  scanTempFiles: (limit = 0) => callBackend<FileEntry[]>('ScanTempFiles', limit),
+  askAboutFile: (question: string, targetPath: string) =>
+    callBackend<AssistantReply>('AskAboutFile', question, targetPath),
   selectFolder: () => callBackend<string>('SelectFolder'),
   getScanProgress: () => callBackend<ScanProgress>('GetScanProgress'),
   getScanHistory: (limit = 20) => callBackend<ScanHistory[]>('GetScanHistory', limit),

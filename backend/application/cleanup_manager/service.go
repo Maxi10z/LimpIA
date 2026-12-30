@@ -108,27 +108,54 @@ func (s *Service) Execute(req cleanup.Request) (*cleanup.History, error) {
 	var movedPaths []string
 	var bytesMoved int64
 
-	for _, p := range req.Paths {
-		if windows.IsProtectedPath(p, protectedDirs) {
-			continue
+	if req.Action == cleanup.ActionRecycleBin {
+		var validPaths []string
+		sizeByPath := make(map[string]int64)
+		for _, p := range req.Paths {
+			if windows.IsProtectedPath(p, protectedDirs) {
+				continue
+			}
+			info, err := os.Lstat(p)
+			if err != nil || info.IsDir() {
+				continue
+			}
+			validPaths = append(validPaths, p)
+			sizeByPath[p] = info.Size()
 		}
-		info, err := os.Lstat(p)
-		if err != nil || info.IsDir() {
-			continue
+		if len(validPaths) > 0 {
+			if err := windows.MoveToRecycleBinBatch(validPaths); err == nil {
+				for _, p := range validPaths {
+					if _, statErr := os.Lstat(p); os.IsNotExist(statErr) {
+						movedPaths = append(movedPaths, p)
+						bytesMoved += sizeByPath[p]
+					}
+				}
+			} else {
+				// Fallback: try files individually via native SHFileOperationW (still silent, no PowerShell).
+				for _, p := range validPaths {
+					if err := windows.MoveToRecycleBin(p); err == nil {
+						movedPaths = append(movedPaths, p)
+						bytesMoved += sizeByPath[p]
+					}
+				}
+			}
 		}
-
-		if req.Action == cleanup.ActionQuarantine {
+	} else {
+		for _, p := range req.Paths {
+			if windows.IsProtectedPath(p, protectedDirs) {
+				continue
+			}
+			info, err := os.Lstat(p)
+			if err != nil || info.IsDir() {
+				continue
+			}
 			dst := filepath.Join(qDir, filepath.Base(p))
 			if err := os.Rename(p, dst); err != nil {
 				continue
 			}
-		} else {
-			if err := windows.MoveToRecycleBin(p); err != nil {
-				continue
-			}
+			movedPaths = append(movedPaths, p)
+			bytesMoved += info.Size()
 		}
-		movedPaths = append(movedPaths, p)
-		bytesMoved += info.Size()
 	}
 
 	history := &cleanup.History{
