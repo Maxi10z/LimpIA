@@ -42,14 +42,21 @@ async function callBackend<T>(method: string, ...args: unknown[]): Promise<T | n
   return result as T
 }
 
+export interface AssistantChatMessage {
+  role: 'user' | 'model'
+  text: string
+}
+
 export interface AssistantReply {
   answer: string
-  risk: 'low' | 'medium' | 'high' | 'blocked'
-  safeToDelete: boolean
+  risk?: 'low' | 'medium' | 'high' | 'blocked'
+  safeToDelete?: boolean
   summary: string
   path?: string
   safePaths?: string[]
   reviewPaths?: string[]
+  source?: 'local' | 'gemini'
+  model?: string
 }
 
 export const smartCleanerApi = {
@@ -58,6 +65,13 @@ export const smartCleanerApi = {
   scanTempFiles: (limit = 0) => callBackend<FileEntry[]>('ScanTempFiles', limit),
   askAboutFile: (question: string, targetPath: string) =>
     callBackend<AssistantReply>('AskAboutFile', question, targetPath),
+  askGemini: (
+    apiKey: string,
+    model: string,
+    question: string,
+    targetPath: string,
+    history: AssistantChatMessage[],
+  ) => callBackend<AssistantReply>('AskGemini', apiKey, model, question, targetPath, history),
   selectFolder: () => callBackend<string>('SelectFolder'),
   getScanProgress: () => callBackend<ScanProgress>('GetScanProgress'),
   getScanHistory: (limit = 20) => callBackend<ScanHistory[]>('GetScanHistory', limit),

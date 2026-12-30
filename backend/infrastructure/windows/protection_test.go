@@ -24,3 +24,20 @@ func TestIsProtectedPath(t *testing.T) {
 		t.Fatalf("expected Windows Update download cache to be allowed")
 	}
 }
+
+func TestIsProtectedExtensionAndFile(t *testing.T) {
+	protected := []string{`C:\Windows`, `C:\Program Files`}
+
+	if !IsProtectedExtension(`C:\Users\Test\app\library.dll`) {
+		t.Fatalf("expected .dll to be protected")
+	}
+	if !IsProtectedExtension(`C:\Users\Test\driver.SYS`) {
+		t.Fatalf("expected .SYS (case-insensitive) to be protected")
+	}
+	if !IsProtectedFile(`C:\Windows\Temp\helper.dll`, protected) {
+		t.Fatalf("expected .dll inside Windows\\Temp to be protected")
+	}
+	if IsProtectedExtension(`C:\Users\Test\temp\cache.tmp`) {
+		t.Fatalf("expected .tmp not to be protected")
+	}
+}

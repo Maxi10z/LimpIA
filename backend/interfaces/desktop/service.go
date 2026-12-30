@@ -1,6 +1,7 @@
 package desktop
 
 import (
+	"context"
 	"io/fs"
 	"log/slog"
 	"path/filepath"
@@ -253,6 +254,19 @@ func (s *SmartCleanerService) ScanTempFiles(limit int) []file.FileEntry {
 // AskAboutFile evaluates whether a file path is safe to delete and answers the user's question.
 func (s *SmartCleanerService) AskAboutFile(question string, targetPath string) assistant.Reply {
 	return assistant.NewService().Ask(question, targetPath, nil)
+}
+
+// AskGemini connects to Google Gemini to answer whether files or paths are safe to delete.
+func (s *SmartCleanerService) AskGemini(
+	apiKey string,
+	model string,
+	question string,
+	targetPath string,
+	history []assistant.ChatMessage,
+) (assistant.Reply, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 35*time.Second)
+	defer cancel()
+	return assistant.NewService().AskGemini(ctx, apiKey, model, question, targetPath, history)
 }
 
 // GetProtectedDirectories returns configured protected directories.

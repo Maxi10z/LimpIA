@@ -90,6 +90,43 @@ func IsAllowedTempPath(targetPath string) bool {
 	return false
 }
 
+// CriticalFileExtensions lists file extensions that can corrupt Windows or
+// installed applications if deleted or moved.
+var CriticalFileExtensions = map[string]bool{
+	".dll":      true, // Dynamic link libraries
+	".sys":      true, // Windows drivers / kernel modules
+	".drv":      true, // Legacy/system drivers
+	".ocx":      true, // ActiveX controls
+	".cpl":      true, // Control Panel applets
+	".efi":      true, // UEFI bootloaders
+	".mui":      true, // Multilingual user interface resources
+	".msc":      true, // Management Console snap-ins
+	".scr":      true, // Screensaver executables
+	".cat":      true, // Security catalog files
+	".inf":      true, // Driver setup information files
+	".ini":      true, // Configuration files used by Windows/apps
+	".reg":      true, // Registry files
+	".manifest": true, // Application/side-by-side manifests
+	".config":   true, // Application runtime configs
+}
+
+// IsProtectedExtension reports whether targetPath has a critical extension
+// (such as .dll, .sys, .drv, etc.) that must never be deleted by cleanup.
+func IsProtectedExtension(targetPath string) bool {
+	ext := strings.ToLower(filepath.Ext(targetPath))
+	return CriticalFileExtensions[ext]
+}
+
+// IsProtectedFile reports whether targetPath should be blocked from cleanup
+// either because it has a critical extension or because it resides in a
+// protected directory.
+func IsProtectedFile(targetPath string, protectedDirs []string) bool {
+	if IsProtectedExtension(targetPath) {
+		return true
+	}
+	return IsProtectedPath(targetPath, protectedDirs)
+}
+
 // IsProtectedPath checks whether targetPath is equal to or inside any protected directory.
 // Explicitly allowed Windows temporary/cache folders (Temp, Prefetch, SoftwareDistribution\Download)
 // are exempted so they can be scanned and cleaned safely.

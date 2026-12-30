@@ -37,7 +37,7 @@ func (s *Service) Generate(
 	cutoff := time.Now().AddDate(0, 0, -DefaultOldDays)
 
 	for _, f := range files {
-		if f.IsDir || f.IsInaccessible || f.SizeBytes <= 0 {
+		if f.IsDir || f.IsInaccessible || f.SizeBytes <= 0 || windows.IsProtectedExtension(f.Path) {
 			continue
 		}
 		ext := strings.ToLower(f.Extension)

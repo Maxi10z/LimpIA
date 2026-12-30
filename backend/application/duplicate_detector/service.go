@@ -4,6 +4,7 @@ import (
 	"smartcleaner/backend/domain/duplicate"
 	"smartcleaner/backend/domain/file"
 	"smartcleaner/backend/infrastructure/hashing"
+	"smartcleaner/backend/infrastructure/windows"
 )
 
 // Service identifies duplicate files by grouping by size first, then computing SHA-256.
@@ -23,7 +24,7 @@ func NewService(hasher hashing.Hasher, dupRepo duplicate.Repository) *Service {
 func (s *Service) Detect(scanID int64, entries []file.FileEntry) ([]duplicate.Group, error) {
 	bySize := make(map[int64][]file.FileEntry)
 	for _, e := range entries {
-		if e.IsDir || e.IsInaccessible || e.SizeBytes == 0 {
+		if e.IsDir || e.IsInaccessible || e.SizeBytes == 0 || windows.IsProtectedExtension(e.Path) {
 			continue
 		}
 		bySize[e.SizeBytes] = append(bySize[e.SizeBytes], e)

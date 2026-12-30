@@ -53,7 +53,7 @@ func (s *Service) BuildPreview(req cleanup.Request) (*cleanup.Preview, error) {
 	}
 
 	for _, p := range req.Paths {
-		if windows.IsProtectedPath(p, protectedDirs) {
+		if windows.IsProtectedFile(p, protectedDirs) {
 			preview.BlockedCount++
 			preview.Items = append(preview.Items, cleanup.PreviewItem{
 				Path:    p,
@@ -112,7 +112,7 @@ func (s *Service) Execute(req cleanup.Request) (*cleanup.History, error) {
 		var validPaths []string
 		sizeByPath := make(map[string]int64)
 		for _, p := range req.Paths {
-			if windows.IsProtectedPath(p, protectedDirs) {
+			if windows.IsProtectedFile(p, protectedDirs) {
 				continue
 			}
 			info, err := os.Lstat(p)
@@ -142,7 +142,7 @@ func (s *Service) Execute(req cleanup.Request) (*cleanup.History, error) {
 		}
 	} else {
 		for _, p := range req.Paths {
-			if windows.IsProtectedPath(p, protectedDirs) {
+			if windows.IsProtectedFile(p, protectedDirs) {
 				continue
 			}
 			info, err := os.Lstat(p)

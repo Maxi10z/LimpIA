@@ -73,6 +73,9 @@ func (w *Walker) Walk(
 				}
 				return nil
 			}
+			if !d.IsDir() && windows.IsProtectedExtension(path) {
+				return nil
+			}
 
 			isSymlink := d.Type()&os.ModeSymlink != 0
 			if isSymlink && !opts.FollowSymlinks {
@@ -141,6 +144,9 @@ func (w *Walker) Walk(
 }
 
 func classifyFile(name, fullPath string) file.Category {
+	if windows.IsProtectedExtension(name) {
+		return file.CategoryExecutable
+	}
 	lowerPath := strings.ToLower(filepath.Clean(fullPath))
 	switch {
 	case strings.Contains(lowerPath, `\windows\temp\`) ||

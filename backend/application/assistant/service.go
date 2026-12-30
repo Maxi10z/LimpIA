@@ -30,6 +30,8 @@ type Reply struct {
 	Path         string    `json:"path,omitempty"`
 	SafePaths    []string  `json:"safePaths,omitempty"`
 	ReviewPaths  []string  `json:"reviewPaths,omitempty"`
+	Source       string    `json:"source,omitempty"`
+	Model        string    `json:"model,omitempty"`
 }
 
 // Service evaluates file safety using deterministic local rules.
