@@ -198,7 +198,7 @@ func (r *FileRepository) FindLargeFiles(scanID int64, minSizeBytes int64, limit 
 	}
 	rows, err := r.db.Conn.Query(`
 		SELECT id, scan_id, name, path, extension, size_bytes, modified_at, is_dir, is_inaccessible, is_symlink, sha256, category, recorded_at
-		FROM ScannedFile WHERE scan_id = ? AND is_dir = 0 AND size_bytes >= ? ORDER BY size_bytes DESC LIMIT ?`, scanID, minSizeBytes, limit)
+		FROM ScannedFile WHERE scan_id = ? AND is_dir = 0 AND is_inaccessible = 0 AND size_bytes >= ? ORDER BY size_bytes DESC LIMIT ?`, scanID, minSizeBytes, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -210,9 +210,11 @@ func (r *FileRepository) FindOldFiles(scanID int64, olderThan time.Time, limit i
 	if limit <= 0 {
 		limit = 100
 	}
+	minValidDate := time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
 	rows, err := r.db.Conn.Query(`
 		SELECT id, scan_id, name, path, extension, size_bytes, modified_at, is_dir, is_inaccessible, is_symlink, sha256, category, recorded_at
-		FROM ScannedFile WHERE scan_id = ? AND is_dir = 0 AND modified_at < ? ORDER BY modified_at ASC LIMIT ?`, scanID, olderThan.UTC(), limit)
+		FROM ScannedFile WHERE scan_id = ? AND is_dir = 0 AND is_inaccessible = 0 AND modified_at >= ? AND modified_at < ? ORDER BY modified_at ASC LIMIT ?`,
+		scanID, minValidDate, olderThan.UTC(), limit)
 	if err != nil {
 		return nil, err
 	}
