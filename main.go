@@ -9,6 +9,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"smartcleaner/backend/application/analyzer"
+	"smartcleaner/backend/application/assistant"
 	"smartcleaner/backend/application/cleanup_manager"
 	"smartcleaner/backend/application/duplicate_detector"
 	"smartcleaner/backend/application/scanner"
@@ -17,6 +18,7 @@ import (
 	"smartcleaner/backend/infrastructure/filesystem"
 	"smartcleaner/backend/infrastructure/hashing"
 	"smartcleaner/backend/infrastructure/logging"
+	"smartcleaner/backend/infrastructure/windows"
 	"smartcleaner/backend/interfaces/desktop"
 )
 
@@ -49,12 +51,15 @@ func main() {
 
 	walker := filesystem.NewWalker()
 	hasher := hashing.NewSHA256Hasher()
+	safety := windows.NewProtectionAdapter()
+	recycleBin := windows.NewRecycleBinAdapter()
 
-	dupSvc := duplicate_detector.NewService(hasher, dupRepo)
-	scannerSvc := scanner.NewService(walker, scanRepo, fileRepo, dupSvc, logger)
-	analyzerSvc := analyzer.NewService(fileRepo)
-	cleanupSvc := cleanup_manager.NewService(cleanupRepo)
+	dupSvc := duplicate_detector.NewService(hasher, dupRepo, safety)
+	scannerSvc := scanner.NewService(walker, walker, walker, safety, scanRepo, fileRepo, dupSvc, logger)
+	analyzerSvc := analyzer.NewService(fileRepo, safety)
+	cleanupSvc := cleanup_manager.NewService(cleanupRepo, safety, recycleBin)
 	sysInfoSvc := system_info.NewService()
+	assistantSvc := assistant.NewService(safety)
 
 	desktopSvc := desktop.NewSmartCleanerService(
 		logger,
@@ -63,10 +68,7 @@ func main() {
 		dupSvc,
 		cleanupSvc,
 		sysInfoSvc,
-		scanRepo,
-		fileRepo,
-		dupRepo,
-		cleanupRepo,
+		assistantSvc,
 	)
 
 	app := application.New(application.Options{

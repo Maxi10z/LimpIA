@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+
+	"smartcleaner/backend/domain/file"
 )
 
 // CriticalSystemPaths returns default Windows directories that must never be deleted or modified.
@@ -298,6 +300,68 @@ func IsDownloadOrTempPath(targetPath string) bool {
 		strings.Contains(lower, `\descargas\`) ||
 		strings.Contains(lower, `\temp\`) ||
 		strings.Contains(lower, `\inetcache\`)
+}
+
+// IsUserTempPath reports whether targetPath belongs to %TEMP%, CrashDumps, or INetCache.
+func IsUserTempPath(targetPath string) bool {
+	lowerPath := strings.ToLower(filepath.Clean(targetPath))
+	if strings.Contains(lowerPath, `\appdata\local\temp`) ||
+		strings.Contains(lowerPath, `\crashdumps`) ||
+		strings.Contains(lowerPath, `\inetcache`) {
+		return true
+	}
+	if tmp := os.TempDir(); tmp != "" {
+		cleaned := strings.ToLower(filepath.Clean(tmp))
+		return lowerPath == cleaned || strings.HasPrefix(lowerPath, cleaned+string(os.PathSeparator))
+	}
+	return false
+}
+
+// ClassifyFile assigns a domain Category using shared path and extension rules.
+func ClassifyFile(name, fullPath string) file.Category {
+	if IsProtectedExtension(name) {
+		return file.CategoryExecutable
+	}
+	lowerPath := strings.ToLower(filepath.Clean(fullPath))
+	switch {
+	case strings.Contains(lowerPath, `\windows\prefetch\`) ||
+		strings.Contains(lowerPath, `\softwaredistribution\download\`) ||
+		strings.Contains(lowerPath, `\inetcache\`) ||
+		strings.HasSuffix(lowerPath, `\windows\prefetch`) ||
+		strings.HasSuffix(lowerPath, `\softwaredistribution\download`) ||
+		strings.ToLower(filepath.Ext(name)) == ".pf":
+		return file.CategoryCache
+	case strings.Contains(lowerPath, `\windows\temp\`) ||
+		strings.Contains(lowerPath, `\appdata\local\temp\`) ||
+		strings.Contains(lowerPath, `\crashdumps\`) ||
+		strings.HasSuffix(lowerPath, `\windows\temp`) ||
+		strings.HasSuffix(lowerPath, `\appdata\local\temp`):
+		return file.CategoryTemporary
+	}
+	switch strings.ToLower(filepath.Ext(name)) {
+	case ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".txt", ".md":
+		return file.CategoryDocument
+	case ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".bmp", ".ico":
+		return file.CategoryImage
+	case ".mp4", ".mkv", ".avi", ".mov", ".wmv", ".webm":
+		return file.CategoryVideo
+	case ".mp3", ".wav", ".flac", ".aac", ".ogg", ".m4a":
+		return file.CategoryAudio
+	case ".zip", ".rar", ".7z", ".tar", ".gz":
+		return file.CategoryArchive
+	case ".msi", ".dmg", ".pkg", ".deb":
+		return file.CategoryInstaller
+	case ".tmp", ".temp", ".bak", ".old", ".dmp", ".log":
+		return file.CategoryTemporary
+	case ".cache":
+		return file.CategoryCache
+	case ".exe", ".dll", ".sys":
+		return file.CategoryExecutable
+	case ".go", ".ts", ".tsx", ".js", ".jsx", ".py", ".rs", ".java", ".cs", ".cpp", ".json", ".yaml", ".yml":
+		return file.CategoryCode
+	default:
+		return file.CategoryOther
+	}
 }
 
 // IsProtectedFile reports whether targetPath should be blocked from cleanup

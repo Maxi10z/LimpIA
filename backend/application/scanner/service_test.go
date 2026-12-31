@@ -12,6 +12,7 @@ import (
 	"smartcleaner/backend/infrastructure/database"
 	"smartcleaner/backend/infrastructure/filesystem"
 	"smartcleaner/backend/infrastructure/hashing"
+	"smartcleaner/backend/infrastructure/windows"
 )
 
 func TestScannerDetectsDuplicatesAndUpdatesHistory(t *testing.T) {
@@ -37,8 +38,10 @@ func TestScannerDetectsDuplicatesAndUpdatesHistory(t *testing.T) {
 	scanRepo := database.NewScanRepository(db)
 	fileRepo := database.NewFileRepository(db)
 	dupRepo := database.NewDuplicateRepository(db)
-	dupSvc := duplicate_detector.NewService(hashing.NewSHA256Hasher(), dupRepo)
-	svc := NewService(filesystem.NewWalker(), scanRepo, fileRepo, dupSvc, slog.Default())
+	safety := windows.NewProtectionAdapter()
+	walker := filesystem.NewWalker()
+	dupSvc := duplicate_detector.NewService(hashing.NewSHA256Hasher(), dupRepo, safety)
+	svc := NewService(walker, walker, walker, safety, scanRepo, fileRepo, dupSvc, slog.Default())
 
 	done := make(chan scan.Progress, 1)
 	scanID, err := svc.Start(scan.Options{

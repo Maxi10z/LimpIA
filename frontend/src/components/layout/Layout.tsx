@@ -7,7 +7,6 @@ import {
   FileArchive,
   FolderOpen,
   Trash2,
-  History,
   Settings,
   Sun,
   Moon,
@@ -25,7 +24,6 @@ const navItems = [
   { to: '/large-files', label: 'Archivos grandes', icon: FileArchive },
   { to: '/empty-folders', label: 'Carpetas vacías', icon: FolderOpen },
   { to: '/cleanup', label: 'Limpieza', icon: Trash2 },
-  { to: '/history', label: 'Historial', icon: History },
   { to: '/settings', label: 'Configuración', icon: Settings },
 ]
 

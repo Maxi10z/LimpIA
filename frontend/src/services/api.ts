@@ -1,10 +1,10 @@
 import { Call, Events } from '@wailsio/runtime'
 import type {
-  CleanupHistory,
+  CategoryStat,
   CleanupPreview,
+  CleanupResult,
   DuplicateGroup,
   FileEntry,
-  RecommendationItem,
   ScanHistory,
   ScanProgress,
   SystemSummary,
@@ -42,11 +42,6 @@ async function callBackend<T>(method: string, ...args: unknown[]): Promise<T | n
   return result as T
 }
 
-export interface AssistantChatMessage {
-  role: 'user' | 'model'
-  text: string
-}
-
 export interface AssistantReply {
   answer: string
   risk?: 'low' | 'medium' | 'high' | 'blocked'
@@ -55,8 +50,6 @@ export interface AssistantReply {
   path?: string
   safePaths?: string[]
   reviewPaths?: string[]
-  source?: 'local' | 'gemini'
-  model?: string
 }
 
 export const smartCleanerApi = {
@@ -65,13 +58,6 @@ export const smartCleanerApi = {
   scanTempFiles: (limit = 0) => callBackend<FileEntry[]>('ScanTempFiles', limit),
   askAboutFile: (question: string, targetPath: string) =>
     callBackend<AssistantReply>('AskAboutFile', question, targetPath),
-  askGemini: (
-    apiKey: string,
-    model: string,
-    question: string,
-    targetPath: string,
-    history: AssistantChatMessage[],
-  ) => callBackend<AssistantReply>('AskGemini', apiKey, model, question, targetPath, history),
   selectFolder: () => callBackend<string>('SelectFolder'),
   getScanProgress: () => callBackend<ScanProgress>('GetScanProgress'),
   getScanHistory: (limit = 20) => callBackend<ScanHistory[]>('GetScanHistory', limit),
@@ -81,35 +67,38 @@ export const smartCleanerApi = {
     callBackend<FileEntry[]>('FindLargeFiles', scanId, minSizeBytes, limit),
   findOldFiles: (scanId: number, thresholdDays: number, limit = 100) =>
     callBackend<FileEntry[]>('FindOldFiles', scanId, thresholdDays, limit),
+  getCategoryBreakdown: (scanId: number) =>
+    callBackend<CategoryStat[]>('GetCategoryBreakdown', scanId),
   getDuplicates: (scanId: number) => callBackend<DuplicateGroup[]>('GetDuplicates', scanId),
   findEmptyFolders: (rootPaths: string[]) =>
     callBackend<{ path: string; modifiedAt: string }[]>('FindEmptyFolders', rootPaths),
-  getRecommendations: (scanId: number) =>
-    callBackend<RecommendationItem[]>('GetRecommendations', scanId),
-  getCleanupHistory: (limit = 20) => callBackend<CleanupHistory[]>('GetCleanupHistory', limit),
-  previewCleanup: (paths: string[], action: 'quarantine' | 'recycle_bin') =>
+  previewCleanup: (paths: string[]) =>
     callBackend<CleanupPreview>('PreviewCleanup', {
       paths,
-      action,
+      action: 'recycle_bin',
       authorized: false,
     }),
-  requestCleanup: (paths: string[], action: 'quarantine' | 'recycle_bin', authorized: boolean) =>
-    callBackend<CleanupHistory>('RequestCleanup', {
+  requestCleanup: (paths: string[], authorized: boolean) =>
+    callBackend<CleanupResult>('RequestCleanup', {
       paths,
-      action,
+      action: 'recycle_bin',
       authorized,
     }),
-  restoreCleanup: (history: CleanupHistory) => callBackend<number>('RestoreCleanup', history),
   getSettings: () => callBackend<UserSettings>('GetSettings'),
   saveSettings: (settings: UserSettings) => callBackend<void>('SaveSettings', settings),
-  startScan: (rootPaths: string[], excludePaths: string[] = []) =>
+  startScan: (
+    rootPaths: string[],
+    excludePaths: string[] = [],
+    minLargeFileBytes = 100 * 1024 * 1024,
+    oldFileThresholdDays = 180,
+  ) =>
     callBackend<number>('StartScan', {
       rootPaths,
       excludePaths,
       followSymlinks: false,
       computeDuplicates: true,
-      minLargeFileBytes: 100 * 1024 * 1024,
-      oldFileThresholdDays: 180,
+      minLargeFileBytes,
+      oldFileThresholdDays,
     }),
   cancelScan: () => callBackend<void>('CancelScan'),
 }

@@ -2,13 +2,11 @@ package assistant
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
 	"smartcleaner/backend/domain/file"
-	"smartcleaner/backend/infrastructure/windows"
 )
 
 // RiskLevel indicates how safe it is to delete a given file or path.
@@ -34,12 +32,13 @@ type Reply struct {
 	Model        string    `json:"model,omitempty"`
 }
 
-// Service evaluates file safety using deterministic local rules.
-// It is designed so an optional LLM provider (Gemini, Ollama, etc.) can be plugged in later.
-type Service struct{}
+// Service evaluates file safety using deterministic local rules through domain ports.
+type Service struct {
+	safety file.SafetyChecker
+}
 
-func NewService() *Service {
-	return &Service{}
+func NewService(safety file.SafetyChecker) *Service {
+	return &Service{safety: safety}
 }
 
 // Ask analyzes the user's question and optional file path to explain how safe it is to delete.
@@ -64,23 +63,24 @@ func (s *Service) Ask(question string, targetPath string, entry *file.FileEntry)
 		}
 
 		// Check if it is an explicitly allowed Windows temp/cache folder.
-		if windows.IsAllowedTempPath(cleanPath) || isUserTempPath(lowerPath) {
+		if s.safety != nil && (s.safety.IsAllowedTempPath(cleanPath) || s.safety.IsUserTempPath(lowerPath)) {
 			return s.buildTempReply(cleanPath, lowerPath, ext)
 		}
 
 		// Check critical protected system paths, installed apps, internal AppData, and dot/tool dirs.
-		if windows.IsProtectedPath(cleanPath, windows.AllProtectedPaths()) ||
-			windows.IsAppDataInternalPath(cleanPath) ||
-			windows.IsProtectedDotOrToolDir(cleanPath, false) {
-			return Reply{
-				Path:         cleanPath,
-				Risk:         RiskBlocked,
-				SafeToDelete: false,
-				Summary:      "Archivo o carpeta protegida",
-				Answer: fmt.Sprintf(
-					"No es seguro borrar `%s`. Esta ruta pertenece al sistema, a una aplicación instalada o a una carpeta de herramientas/repositorio (como `.git`, `.gemini`, `.gradle`, `AppData`) que LimpIA bloquea automáticamente.",
-					cleanPath,
-				),
+		if s.safety != nil {
+			protected := s.safety.AllProtectedPaths()
+			if s.safety.IsProtectedPath(cleanPath, protected) || s.safety.IsProtectedDirForWalk(filepath.Dir(cleanPath), protected) {
+				return Reply{
+					Path:         cleanPath,
+					Risk:         RiskBlocked,
+					SafeToDelete: false,
+					Summary:      "Archivo o carpeta protegida",
+					Answer: fmt.Sprintf(
+						"No es seguro borrar `%s`. Esta ruta pertenece al sistema, a una aplicación instalada o a una carpeta de herramientas/repositorio (como `.git`, `.gemini`, `.gradle`, `AppData`) que LimpIA bloquea automáticamente.",
+						cleanPath,
+					),
+				}
 			}
 		}
 
@@ -93,7 +93,7 @@ func (s *Service) Ask(question string, targetPath string, entry *file.FileEntry)
 				SafeToDelete: true,
 				Summary:      "Archivo temporal o caché",
 				Answer: fmt.Sprintf(
-					"Suele ser seguro borrar `%s` (extensión `%s`). Son archivos temporales, logs o caché que el sistema o las aplicaciones pueden volver a crear. Recomendación: envíalo primero a **cuarentena** o a la **Papelera** por si una app abierta lo está usando.",
+					"Suele ser seguro borrar `%s` (extensión `%s`). Son archivos temporales, logs o caché que el sistema o las aplicaciones pueden volver a crear. Recomendación: envíalo a la **Papelera de reciclaje** por si una app abierta lo está usando.",
 					filepath.Base(cleanPath),
 					ext,
 				),
@@ -129,7 +129,7 @@ func (s *Service) Ask(question string, targetPath string, entry *file.FileEntry)
 				SafeToDelete: false,
 				Summary:      "Archivo comprimido",
 				Answer: fmt.Sprintf(
-					"`%s` es un archivo comprimido. Revisa antes que ya hayas extraído y conservado su contenido en otro lugar antes de enviarlo a la Papelera o a cuarentena.",
+					"`%s` es un archivo comprimido. Revisa antes que ya hayas extraído y conservado su contenido en otro lugar antes de enviarlo a la Papelera.",
 					filepath.Base(cleanPath),
 				),
 			}
@@ -140,7 +140,7 @@ func (s *Service) Ask(question string, targetPath string, entry *file.FileEntry)
 				SafeToDelete: false,
 				Summary:      "Archivo personal o multimedia",
 				Answer: fmt.Sprintf(
-					"`%s` parece ser un documento o archivo multimedia personal. LimpIA no recomienda borrarlo automáticamente: verifica su contenido y, si quieres liberar espacio, considera moverlo a cuarentena o hacer respaldo.",
+					"`%s` parece ser un documento o archivo multimedia personal. LimpIA no recomienda borrarlo automáticamente: verifica su contenido y, si quieres liberar espacio, haz respaldo antes de enviarlo a la Papelera.",
 					filepath.Base(cleanPath),
 				),
 			}
@@ -154,7 +154,7 @@ func (s *Service) Ask(question string, targetPath string, entry *file.FileEntry)
 				SafeToDelete: false,
 				Summary:      "Archivo antiguo sin clasificar",
 				Answer: fmt.Sprintf(
-					"`%s` lleva más de 180 días sin modificarse, pero no tiene una extensión temporal conocida. Revísalo antes de borrarlo y prefiere **cuarentena** para poder restaurarlo si hace falta.",
+					"`%s` lleva más de 180 días sin modificarse, pero no tiene una extensión temporal conocida. Revísalo antes de enviarlo a la Papelera para poder restaurarlo desde allí si hace falta.",
 					filepath.Base(cleanPath),
 				),
 			}
@@ -166,7 +166,7 @@ func (s *Service) Ask(question string, targetPath string, entry *file.FileEntry)
 			SafeToDelete: false,
 			Summary:      "Riesgo medio — revisar antes de borrar",
 			Answer: fmt.Sprintf(
-				"No hay reglas que marquen `%s` como archivo temporal seguro ni como archivo crítico del sistema. Si no sabes qué programa lo creó, muévelo primero a **cuarentena** en lugar de eliminarlo.",
+				"No hay reglas que marquen `%s` como archivo temporal seguro ni como archivo crítico del sistema. Si no sabes qué programa lo creó, evítalo o envíalo a la **Papelera** para poder restaurarlo.",
 				filepath.Base(cleanPath),
 			),
 		}
@@ -195,19 +195,19 @@ func (s *Service) Ask(question string, targetPath string, entry *file.FileEntry)
 			Summary:      "Archivos críticos — no borrar",
 			Answer:       "Nunca borres archivos `.dll`, `.sys` ni nada dentro de `System32` de forma manual. Podrías romper programas o impedir que Windows arranque.",
 		}
-	case strings.Contains(q, "cuarentena") || strings.Contains(q, "papelera"):
+	case strings.Contains(q, "papelera"):
 		return Reply{
 			Risk:         RiskLow,
 			SafeToDelete: true,
 			Summary:      "Recomendación de seguridad",
-			Answer:       "LimpIA nunca borra archivos de forma permanente automáticamente. Siempre conviene usar **Cuarentena** (puedes restaurar desde Historial) o la **Papelera de reciclaje** antes de liberar espacio definitivamente.",
+			Answer:       "LimpIA nunca borra archivos de forma permanente automáticamente. Siempre los envía a la **Papelera de reciclaje** de Windows para que puedas restaurarlos si los necesitas.",
 		}
 	default:
 		return Reply{
 			Risk:         RiskMedium,
 			SafeToDelete: false,
 			Summary:      "Consulta general",
-			Answer:       "Pega la ruta de un archivo arriba para analizar si es seguro borrarlo, o pregúntame sobre `Temp`, `%TEMP%`, `Prefetch`, `.dll`, instaladores o cuarentena.",
+			Answer:       "Pega la ruta de un archivo arriba para analizar si es seguro borrarlo, o pregúntame sobre `Temp`, `%TEMP%`, `Prefetch`, `.dll`, instaladores o la Papelera.",
 		}
 	}
 }
@@ -306,7 +306,7 @@ func (s *Service) askBatch(question string, paths []string) Reply {
 	fmt.Fprintf(&b, "• Protegidos (no borrar): %d", blockedCount)
 
 	if len(reviewPaths) == 0 {
-		b.WriteString("\n\nTodas las rutas parecen seguras para enviar a cuarentena o a la Papelera.")
+		b.WriteString("\n\nTodas las rutas parecen seguras para enviar a la Papelera.")
 	}
 
 	return Reply{
@@ -317,17 +317,4 @@ func (s *Service) askBatch(question string, paths []string) Reply {
 		SafePaths:    safePaths,
 		ReviewPaths:  reviewPaths,
 	}
-}
-
-func isUserTempPath(lowerPath string) bool {
-	if strings.Contains(lowerPath, `\appdata\local\temp`) ||
-		strings.Contains(lowerPath, `\crashdumps`) ||
-		strings.Contains(lowerPath, `\inetcache`) {
-		return true
-	}
-	if tmp := os.TempDir(); tmp != "" {
-		cleaned := strings.ToLower(filepath.Clean(tmp))
-		return lowerPath == cleaned || strings.HasPrefix(lowerPath, cleaned+string(os.PathSeparator))
-	}
-	return false
 }

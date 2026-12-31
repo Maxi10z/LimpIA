@@ -25,10 +25,13 @@ func (s *stubFileRepo) FindOldFiles(_ int64, olderThan time.Time, limit int) ([]
 	s.lastLimit = limit
 	return nil, nil
 }
+func (s *stubFileRepo) GetCategoryBreakdown(_ int64) ([]file.CategoryStat, error) {
+	return nil, nil
+}
 
 func TestAnalyzerUsesDefaultsWhenZero(t *testing.T) {
 	repo := &stubFileRepo{}
-	svc := NewService(repo)
+	svc := NewService(repo, nil)
 
 	if _, err := svc.FindLargeFiles(1, 0, 50); err != nil {
 		t.Fatalf("FindLargeFiles error: %v", err)

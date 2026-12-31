@@ -44,10 +44,40 @@ type EmptyFolder struct {
 	ModifiedAt time.Time `json:"modifiedAt"`
 }
 
+// CategoryStat aggregates file count and byte size for a category in a scan.
+type CategoryStat struct {
+	Category   Category `json:"category"`
+	TotalBytes int64    `json:"totalBytes"`
+	FileCount  int64    `json:"fileCount"`
+}
+
 // Repository defines persistence operations for scanned file metadata.
 type Repository interface {
 	SaveBatch(files []FileEntry) error
 	ListByScan(scanID int64, limit, offset int) ([]FileEntry, error)
 	FindLargeFiles(scanID int64, minSizeBytes int64, limit int) ([]FileEntry, error)
 	FindOldFiles(scanID int64, olderThan time.Time, limit int) ([]FileEntry, error)
+	GetCategoryBreakdown(scanID int64) ([]CategoryStat, error)
+}
+
+// SafetyChecker defines protection and classification rules for paths and extensions.
+type SafetyChecker interface {
+	AllProtectedPaths() []string
+	IsProtectedFile(targetPath string, protectedDirs []string) bool
+	IsProtectedPath(targetPath string, protectedDirs []string) bool
+	IsProtectedDirForWalk(dirPath string, protectedDirs []string) bool
+	IsAllowedTempPath(targetPath string) bool
+	IsUserTempPath(targetPath string) bool
+	IsDownloadOrTempPath(targetPath string) bool
+	TempLocations() []string
+}
+
+// EmptyFolderScanner finds empty directories safely without modifying files.
+type EmptyFolderScanner interface {
+	FindEmptyFolders(rootPaths, excludePaths []string) []EmptyFolder
+}
+
+// TempFileScanner enumerates temporary and cache files across known temp folders.
+type TempFileScanner interface {
+	ScanTempFiles(roots []string, limit int) []FileEntry
 }

@@ -1,6 +1,11 @@
 package scan
 
-import "time"
+import (
+	"context"
+	"time"
+
+	"smartcleaner/backend/domain/file"
+)
 
 // Status represents the lifecycle state of a scan session.
 type Status string
@@ -59,4 +64,15 @@ type Repository interface {
 	GetByID(id int64) (*History, error)
 	ListRecent(limit int) ([]History, error)
 	GetLatest() (*History, error)
+}
+
+// Walker traverses storage locations and emits file metadata without modifying files.
+type Walker interface {
+	Walk(
+		ctx context.Context,
+		scanID int64,
+		opts Options,
+		onProgress func(Progress),
+		onFile func(file.FileEntry),
+	) (Progress, error)
 }

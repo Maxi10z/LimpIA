@@ -17,7 +17,7 @@ const QUICK_PROMPTS = [
   { label: '¿Es seguro borrar %TEMP%?', q: '¿Es seguro borrar %TEMP%?' },
   { label: '¿Qué es Prefetch?', q: '¿Qué es Prefetch?' },
   { label: '¿Qué pasa si borro un .dll?', q: '¿Qué pasa si borro un .dll?' },
-  { label: '¿Cuarentena o papelera?', q: '¿Conviene cuarentena o papelera?' },
+  { label: '¿Cómo funciona la Papelera?', q: '¿Es seguro enviar archivos a la papelera?' },
 ]
 
 function riskBadge(risk?: AssistantReply['risk']) {

@@ -49,6 +49,12 @@ export interface FileEntry {
   category: string
 }
 
+export interface CategoryStat {
+  category: string
+  totalBytes: number
+  fileCount: number
+}
+
 export interface DuplicateGroup {
   id: number
   scanId: number
@@ -87,32 +93,18 @@ export interface CleanupPreview {
   requiresApproval: boolean
 }
 
-export interface CleanupHistory {
-  id: number
-  action: 'quarantine' | 'recycle_bin' | 'permanent'
-  status: 'preview' | 'completed' | 'failed' | 'restored'
+export interface CleanupResult {
+  action: 'recycle_bin'
+  status: 'preview' | 'completed' | 'failed'
   fileCount: number
   bytesAffected: number
   targetPaths: string[]
-  quarantineDir?: string
   executedAt: string
-}
-
-export interface RecommendationItem {
-  id: string
-  kind: 'installer' | 'temporary' | 'large_video' | 'duplicate' | 'old_large_file' | 'unused_app'
-  title: string
-  path: string
-  sizeBytes: number
-  risk: 'low' | 'medium' | 'high'
-  reason: string
-  category: string
 }
 
 export interface UserSettings {
   theme: 'dark' | 'light'
   minLargeFileBytes: number
   oldFileThresholdDays: number
-  defaultAction: 'quarantine' | 'recycle_bin' | 'permanent'
-  quarantinePath: string
+  defaultAction: 'recycle_bin'
 }

@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"smartcleaner/backend/domain/file"
-	"smartcleaner/backend/infrastructure/windows"
 )
 
 // Rules defines configurable thresholds for file analysis.
@@ -26,19 +25,30 @@ func DefaultRules() Rules {
 // Service classifies and filters scanned files using configurable rules.
 type Service struct {
 	fileRepo file.Repository
+	safety   file.SafetyChecker
 }
 
-func NewService(fileRepo file.Repository) *Service {
-	return &Service{fileRepo: fileRepo}
+func NewService(fileRepo file.Repository, safety file.SafetyChecker) *Service {
+	return &Service{fileRepo: fileRepo, safety: safety}
 }
 
-func isStandaloneExecutableOutsideDownloads(path string) bool {
+func (s *Service) isStandaloneExecutableOutsideDownloads(path string) bool {
 	switch strings.ToLower(filepath.Ext(path)) {
 	case ".exe", ".msi", ".bat", ".cmd", ".ps1", ".vbs", ".com", ".appx", ".msix":
-		return !windows.IsDownloadOrTempPath(path)
+		if s.safety != nil {
+			return !s.safety.IsDownloadOrTempPath(path)
+		}
+		return false
 	default:
 		return false
 	}
+}
+
+func (s *Service) isProtected(path string, protected []string) bool {
+	if s.safety == nil {
+		return false
+	}
+	return s.safety.IsProtectedFile(path, protected)
 }
 
 func (s *Service) FindLargeFiles(scanID int64, minSizeBytes int64, limit int) ([]file.FileEntry, error) {
@@ -52,10 +62,13 @@ func (s *Service) FindLargeFiles(scanID int64, minSizeBytes int64, limit int) ([
 	if err != nil {
 		return nil, err
 	}
-	protected := windows.AllProtectedPaths()
+	var protected []string
+	if s.safety != nil {
+		protected = s.safety.AllProtectedPaths()
+	}
 	var filtered []file.FileEntry
 	for _, f := range entries {
-		if windows.IsProtectedFile(f.Path, protected) || isStandaloneExecutableOutsideDownloads(f.Path) {
+		if s.isProtected(f.Path, protected) || s.isStandaloneExecutableOutsideDownloads(f.Path) {
 			continue
 		}
 		filtered = append(filtered, f)
@@ -78,14 +91,17 @@ func (s *Service) FindOldFiles(scanID int64, thresholdDays int, limit int) ([]fi
 	if err != nil {
 		return nil, err
 	}
-	protected := windows.AllProtectedPaths()
+	var protected []string
+	if s.safety != nil {
+		protected = s.safety.AllProtectedPaths()
+	}
 	var filtered []file.FileEntry
 	for _, f := range entries {
 		// Skip bogus/epoch timestamps (e.g. 1970-01-01, 1979-12-31, 1980-01-01) written by installers/apps.
 		if f.ModifiedAt.IsZero() || f.ModifiedAt.Year() < 2000 {
 			continue
 		}
-		if windows.IsProtectedFile(f.Path, protected) || isStandaloneExecutableOutsideDownloads(f.Path) {
+		if s.isProtected(f.Path, protected) || s.isStandaloneExecutableOutsideDownloads(f.Path) {
 			continue
 		}
 		filtered = append(filtered, f)
@@ -94,4 +110,11 @@ func (s *Service) FindOldFiles(scanID int64, thresholdDays int, limit int) ([]fi
 		}
 	}
 	return filtered, nil
+}
+
+func (s *Service) GetCategoryBreakdown(scanID int64) ([]file.CategoryStat, error) {
+	if scanID <= 0 {
+		return nil, nil
+	}
+	return s.fileRepo.GetCategoryBreakdown(scanID)
 }

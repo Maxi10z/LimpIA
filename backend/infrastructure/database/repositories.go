@@ -220,6 +220,31 @@ func (r *FileRepository) FindOldFiles(scanID int64, olderThan time.Time, limit i
 	return scanFileRows(rows)
 }
 
+func (r *FileRepository) GetCategoryBreakdown(scanID int64) ([]file.CategoryStat, error) {
+	rows, err := r.db.Conn.Query(`
+		SELECT category, COALESCE(SUM(size_bytes), 0), COUNT(*)
+		FROM ScannedFile
+		WHERE scan_id = ? AND is_dir = 0 AND is_inaccessible = 0
+		GROUP BY category
+		ORDER BY SUM(size_bytes) DESC`, scanID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var stats []file.CategoryStat
+	for rows.Next() {
+		var cat string
+		var st file.CategoryStat
+		if err := rows.Scan(&cat, &st.TotalBytes, &st.FileCount); err != nil {
+			return nil, err
+		}
+		st.Category = file.Category(cat)
+		stats = append(stats, st)
+	}
+	return stats, rows.Err()
+}
+
 func scanFileRows(rows *sql.Rows) ([]file.FileEntry, error) {
 	var out []file.FileEntry
 	for rows.Next() {
@@ -310,54 +335,6 @@ func NewCleanupRepository(db *DB) *CleanupRepository {
 	return &CleanupRepository{db: db}
 }
 
-func (r *CleanupRepository) RecordCleanup(h *cleanup.History) (int64, error) {
-	pathsJSON, err := json.Marshal(h.TargetPaths)
-	if err != nil {
-		return 0, err
-	}
-	var scanID any
-	if h.ScanID > 0 {
-		scanID = h.ScanID
-	}
-	res, err := r.db.Conn.Exec(`
-		INSERT INTO CleanupHistory (scan_id, action, status, file_count, bytes_affected, target_paths, quarantine_dir, error_message, executed_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		scanID, string(h.Action), string(h.Status), h.FileCount, h.BytesAffected, string(pathsJSON),
-		h.QuarantineDir, h.ErrorMessage, h.ExecutedAt.UTC(),
-	)
-	if err != nil {
-		return 0, err
-	}
-	return res.LastInsertId()
-}
-
-func (r *CleanupRepository) ListCleanupHistory(limit int) ([]cleanup.History, error) {
-	if limit <= 0 {
-		limit = 20
-	}
-	rows, err := r.db.Conn.Query(`
-		SELECT id, COALESCE(scan_id, 0), action, status, file_count, bytes_affected, target_paths, quarantine_dir, error_message, executed_at
-		FROM CleanupHistory ORDER BY executed_at DESC LIMIT ?`, limit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	var out []cleanup.History
-	for rows.Next() {
-		var h cleanup.History
-		var action, status, pathsJSON string
-		if err := rows.Scan(&h.ID, &h.ScanID, &action, &status, &h.FileCount, &h.BytesAffected, &pathsJSON, &h.QuarantineDir, &h.ErrorMessage, &h.ExecutedAt); err != nil {
-			return nil, err
-		}
-		h.Action = cleanup.Action(action)
-		h.Status = cleanup.Status(status)
-		_ = json.Unmarshal([]byte(pathsJSON), &h.TargetPaths)
-		out = append(out, h)
-	}
-	return out, rows.Err()
-}
-
 func (r *CleanupRepository) ListProtectedDirs() ([]cleanup.ProtectedDirectory, error) {
 	rows, err := r.db.Conn.Query(`SELECT id, path, reason, is_system, created_at FROM ProtectedDirectory ORDER BY is_system DESC, path ASC`)
 	if err != nil {
@@ -391,23 +368,23 @@ func (r *CleanupRepository) GetSettings() (*cleanup.UserSettings, error) {
 	var s cleanup.UserSettings
 	var action string
 	err := r.db.Conn.QueryRow(`
-		SELECT id, theme, min_large_file_bytes, old_file_threshold_days, default_action, quarantine_path, updated_at
+		SELECT id, theme, min_large_file_bytes, old_file_threshold_days, default_action, updated_at
 		FROM UserSettings WHERE id = 1`).Scan(
-		&s.ID, &s.Theme, &s.MinLargeFileBytes, &s.OldFileThresholdDays, &action, &s.QuarantinePath, &s.UpdatedAt,
+		&s.ID, &s.Theme, &s.MinLargeFileBytes, &s.OldFileThresholdDays, &action, &s.UpdatedAt,
 	)
 	if err != nil {
 		return nil, err
 	}
-	s.DefaultAction = cleanup.Action(action)
+	s.DefaultAction = cleanup.ActionRecycleBin
 	return &s, nil
 }
 
 func (r *CleanupRepository) SaveSettings(s *cleanup.UserSettings) error {
 	_, err := r.db.Conn.Exec(`
 		UPDATE UserSettings
-		SET theme = ?, min_large_file_bytes = ?, old_file_threshold_days = ?, default_action = ?, quarantine_path = ?, updated_at = CURRENT_TIMESTAMP
+		SET theme = ?, min_large_file_bytes = ?, old_file_threshold_days = ?, default_action = ?, updated_at = CURRENT_TIMESTAMP
 		WHERE id = 1`,
-		s.Theme, s.MinLargeFileBytes, s.OldFileThresholdDays, string(s.DefaultAction), s.QuarantinePath,
+		s.Theme, s.MinLargeFileBytes, s.OldFileThresholdDays, string(cleanup.ActionRecycleBin),
 	)
 	return err
 }

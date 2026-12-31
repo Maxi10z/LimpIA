@@ -35,7 +35,7 @@ func TestDetectDuplicates(t *testing.T) {
 		{Path: file3, SizeBytes: int64(len(contentB))},
 	}
 
-	svc := NewService(hashing.NewSHA256Hasher(), nil)
+	svc := NewService(hashing.NewSHA256Hasher(), nil, nil)
 	groups, err := svc.Detect(1, entries)
 	if err != nil {
 		t.Fatalf("Detect returned error: %v", err)

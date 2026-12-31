@@ -9,7 +9,6 @@ import { DuplicatesPage } from './pages/DuplicatesPage'
 import { LargeFilesPage } from './pages/LargeFilesPage'
 import { EmptyFoldersPage } from './pages/EmptyFoldersPage'
 import { CleanupPage } from './pages/CleanupPage'
-import { HistoryPage } from './pages/HistoryPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { useAppStore } from './stores/useAppStore'
 import { onScanProgress } from './services/api'
@@ -45,7 +44,6 @@ export function App() {
           <Route path="large-files" element={<LargeFilesPage />} />
           <Route path="empty-folders" element={<EmptyFoldersPage />} />
           <Route path="cleanup" element={<CleanupPage />} />
-          <Route path="history" element={<HistoryPage />} />
           <Route path="settings" element={<SettingsPage />} />
         </Route>
       </Routes>

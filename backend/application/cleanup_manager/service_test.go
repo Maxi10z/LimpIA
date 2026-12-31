@@ -7,14 +7,33 @@ import (
 	"testing"
 
 	"smartcleaner/backend/domain/cleanup"
+	"smartcleaner/backend/infrastructure/windows"
 	"smartcleaner/backend/shared"
 )
 
+type stubRecycleBin struct {
+	moved []string
+}
+
+func (s *stubRecycleBin) MoveBatch(paths []string) error {
+	for _, p := range paths {
+		if err := os.Remove(p); err != nil {
+			return err
+		}
+		s.moved = append(s.moved, p)
+	}
+	return nil
+}
+
+func (s *stubRecycleBin) Move(path string) error {
+	return s.MoveBatch([]string{path})
+}
+
 func TestExecuteRequiresAuthorization(t *testing.T) {
-	svc := NewService(nil)
+	svc := NewService(nil, windows.NewProtectionAdapter(), &stubRecycleBin{})
 	_, err := svc.Execute(cleanup.Request{
 		Paths:      []string{"some/file.txt"},
-		Action:     cleanup.ActionQuarantine,
+		Action:     cleanup.ActionRecycleBin,
 		Authorized: false,
 	})
 	if !errors.Is(err, shared.ErrUnauthorizedOp) {
@@ -29,10 +48,10 @@ func TestBuildPreviewBlocksProtectedAndMissingPaths(t *testing.T) {
 		t.Fatalf("write temp file: %v", err)
 	}
 
-	svc := NewService(nil)
+	svc := NewService(nil, windows.NewProtectionAdapter(), &stubRecycleBin{})
 	preview, err := svc.BuildPreview(cleanup.Request{
 		Paths:  []string{validFile, `C:\Windows\System32\kernel32.dll`, filepath.Join(tmp, "missing.txt")},
-		Action: cleanup.ActionQuarantine,
+		Action: cleanup.ActionRecycleBin,
 	})
 	if err != nil {
 		t.Fatalf("BuildPreview error: %v", err)
@@ -45,39 +64,27 @@ func TestBuildPreviewBlocksProtectedAndMissingPaths(t *testing.T) {
 	}
 }
 
-func TestQuarantineAndRestore(t *testing.T) {
+func TestExecuteMovesToRecycleBinAndSkipsProtected(t *testing.T) {
 	tmp := t.TempDir()
 	srcFile := filepath.Join(tmp, "sample.tmp")
-	content := []byte("quarantine-me")
-	if err := os.WriteFile(srcFile, content, 0o600); err != nil {
+	if err := os.WriteFile(srcFile, []byte("trash-me"), 0o600); err != nil {
 		t.Fatalf("write temp file: %v", err)
 	}
 
-	svc := NewService(nil)
-	history, err := svc.Execute(cleanup.Request{
-		Paths:      []string{srcFile},
-		Action:     cleanup.ActionQuarantine,
+	bin := &stubRecycleBin{}
+	svc := NewService(nil, windows.NewProtectionAdapter(), bin)
+	res, err := svc.Execute(cleanup.Request{
+		Paths:      []string{srcFile, `C:\Windows\System32\kernel32.dll`},
+		Action:     cleanup.ActionRecycleBin,
 		Authorized: true,
 	})
 	if err != nil {
-		t.Fatalf("Execute quarantine failed: %v", err)
+		t.Fatalf("Execute recycle bin failed: %v", err)
 	}
-	if history.FileCount != 1 {
-		t.Fatalf("expected 1 moved file, got %d", history.FileCount)
+	if res.FileCount != 1 {
+		t.Fatalf("expected 1 moved file, got %d", res.FileCount)
 	}
 	if _, err := os.Stat(srcFile); !os.IsNotExist(err) {
 		t.Fatalf("expected original file to be moved away")
-	}
-
-	restored, err := svc.Restore(*history)
-	if err != nil {
-		t.Fatalf("Restore failed: %v", err)
-	}
-	if restored != 1 {
-		t.Fatalf("expected 1 restored file, got %d", restored)
-	}
-	got, err := os.ReadFile(srcFile)
-	if err != nil || string(got) != string(content) {
-		t.Fatalf("restored content mismatch: %v %q", err, string(got))
 	}
 }

@@ -19,3 +19,8 @@ type Repository interface {
 	SaveGroups(groups []Group) error
 	ListByScan(scanID int64) ([]Group, error)
 }
+
+// Hasher computes cryptographic digests for file contents.
+type Hasher interface {
+	SHA256File(path string) (string, error)
+}

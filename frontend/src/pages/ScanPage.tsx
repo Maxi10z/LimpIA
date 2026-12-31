@@ -5,7 +5,7 @@ import { isWailsRuntime, smartCleanerApi } from '../services/api'
 import { formatBytes } from '../utils/format'
 
 export function ScanPage() {
-  const { systemInfo, scanProgress, refreshSystemInfo } = useAppStore()
+  const { systemInfo, scanProgress, settings, refreshSystemInfo } = useAppStore()
   const [selectedDrives, setSelectedDrives] = useState<string[]>([])
   const [customFolders, setCustomFolders] = useState<string[]>([])
   const [error, setError] = useState<string | null>(null)
@@ -72,7 +72,12 @@ export function ScanPage() {
     const combined = [...selectedDrives, ...customFolders]
     const roots = combined.length > 0 ? combined : systemInfo.drives.map((d) => d.mountpoint)
     try {
-      await smartCleanerApi.startScan(roots)
+      await smartCleanerApi.startScan(
+        roots,
+        [],
+        settings.minLargeFileBytes,
+        settings.oldFileThresholdDays,
+      )
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudo iniciar el escaneo.')
     }
