@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import type {
+  CategoryStat,
   DuplicateGroup,
   FileEntry,
   ScanHistory,
@@ -19,8 +20,7 @@ const DEFAULT_SETTINGS: UserSettings = {
   theme: 'dark',
   minLargeFileBytes: 100 * 1024 * 1024,
   oldFileThresholdDays: 180,
-  defaultAction: 'quarantine',
-  quarantinePath: '',
+  defaultAction: 'recycle_bin',
 }
 
 interface AppState {
@@ -31,6 +31,7 @@ interface AppState {
   largeFiles: FileEntry[]
   oldFiles: FileEntry[]
   duplicates: DuplicateGroup[]
+  categoryStats: CategoryStat[]
   settings: UserSettings
   scanProgress: ScanProgress | null
   pendingCleanupPaths: string[]
@@ -40,6 +41,7 @@ interface AppState {
   addPathsToCleanup: (paths: string[]) => void
   clearPendingCleanupPaths: () => void
   hydrateFromBackend: () => Promise<void>
+  refreshSystemInfo: () => Promise<void>
   loadScanResults: (scanId: number) => Promise<void>
   updateSettings: (next: Partial<UserSettings>) => Promise<void>
 }
@@ -52,6 +54,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   largeFiles: DEMO_LARGE_FILES,
   oldFiles: DEMO_LARGE_FILES,
   duplicates: DEMO_DUPLICATES,
+  categoryStats: [],
   settings: DEFAULT_SETTINGS,
   scanProgress: null,
   pendingCleanupPaths: [],
@@ -87,25 +90,44 @@ export const useAppStore = create<AppState>((set, get) => ({
         if (history && history.length > 0) {
           await get().loadScanResults(history[0].id)
         } else {
-          set({ largeFiles: [], oldFiles: [], duplicates: [] })
+          set({ largeFiles: [], oldFiles: [], duplicates: [], categoryStats: [] })
         }
       }
     } catch {
       // Keep demo data if the Wails runtime is not attached or fails.
     }
   },
+  refreshSystemInfo: async () => {
+    try {
+      const [sysInfo, history] = await Promise.all([
+        smartCleanerApi.getSystemInfo(),
+        smartCleanerApi.getScanHistory(20),
+      ])
+      if (sysInfo) {
+        set({
+          systemInfo: sysInfo,
+          scanHistory: history ?? get().scanHistory,
+          isDemoData: false,
+        })
+      }
+    } catch {
+      // Keep current values if backend refresh fails.
+    }
+  },
   loadScanResults: async (scanId: number) => {
     try {
       const { settings } = get()
-      const [large, old, dups] = await Promise.all([
+      const [large, old, dups, cats] = await Promise.all([
         smartCleanerApi.findLargeFiles(scanId, settings.minLargeFileBytes, 100),
         smartCleanerApi.findOldFiles(scanId, settings.oldFileThresholdDays, 100),
         smartCleanerApi.getDuplicates(scanId),
+        smartCleanerApi.getCategoryBreakdown(scanId),
       ])
       set({
         largeFiles: large ?? [],
         oldFiles: old ?? [],
         duplicates: dups ?? [],
+        categoryStats: cats ?? [],
       })
     } catch {
       // Leave current results unchanged on transient errors.

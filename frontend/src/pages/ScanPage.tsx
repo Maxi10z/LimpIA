@@ -1,16 +1,25 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Play, Square, ShieldAlert, FolderPlus, X, Sparkles } from 'lucide-react'
 import { useAppStore } from '../stores/useAppStore'
 import { isWailsRuntime, smartCleanerApi } from '../services/api'
 import { formatBytes } from '../utils/format'
 
 export function ScanPage() {
-  const { systemInfo, scanProgress } = useAppStore()
+  const { systemInfo, scanProgress, settings, refreshSystemInfo } = useAppStore()
   const [selectedDrives, setSelectedDrives] = useState<string[]>([])
   const [customFolders, setCustomFolders] = useState<string[]>([])
   const [error, setError] = useState<string | null>(null)
   const wailsAvailable = isWailsRuntime()
   const isRunning = scanProgress?.status === 'running'
+
+  useEffect(() => {
+    void refreshSystemInfo()
+    const onFocus = () => {
+      void refreshSystemInfo()
+    }
+    window.addEventListener('focus', onFocus)
+    return () => window.removeEventListener('focus', onFocus)
+  }, [refreshSystemInfo])
 
   const toggleDrive = (mountpoint: string) => {
     setSelectedDrives((prev) =>
@@ -63,7 +72,12 @@ export function ScanPage() {
     const combined = [...selectedDrives, ...customFolders]
     const roots = combined.length > 0 ? combined : systemInfo.drives.map((d) => d.mountpoint)
     try {
-      await smartCleanerApi.startScan(roots)
+      await smartCleanerApi.startScan(
+        roots,
+        [],
+        settings.minLargeFileBytes,
+        settings.oldFileThresholdDays,
+      )
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudo iniciar el escaneo.')
     }

@@ -6,9 +6,7 @@ import "time"
 type Action string
 
 const (
-	ActionQuarantine Action = "quarantine"
 	ActionRecycleBin Action = "recycle_bin"
-	ActionPermanent  Action = "permanent"
 )
 
 // Status represents the outcome of a cleanup operation.
@@ -18,7 +16,6 @@ const (
 	StatusPreview   Status = "preview"
 	StatusCompleted Status = "completed"
 	StatusFailed    Status = "failed"
-	StatusRestored  Status = "restored"
 )
 
 // Request specifies files proposed for cleanup. Execution always requires Authorized == true.
@@ -45,17 +42,14 @@ type Preview struct {
 	RequiresApproval bool          `json:"requiresApproval"`
 }
 
-// History records an executed or restored cleanup operation.
-type History struct {
-	ID            int64     `json:"id"`
+// Result records an executed safe cleanup operation.
+type Result struct {
 	ScanID        int64     `json:"scanId,omitempty"`
 	Action        Action    `json:"action"`
 	Status        Status    `json:"status"`
 	FileCount     int       `json:"fileCount"`
 	BytesAffected int64     `json:"bytesAffected"`
 	TargetPaths   []string  `json:"targetPaths"`
-	QuarantineDir string    `json:"quarantineDir,omitempty"`
-	ErrorMessage  string    `json:"errorMessage,omitempty"`
 	ExecutedAt    time.Time `json:"executedAt"`
 }
 
@@ -75,16 +69,19 @@ type UserSettings struct {
 	MinLargeFileBytes    int64     `json:"minLargeFileBytes"`
 	OldFileThresholdDays int       `json:"oldFileThresholdDays"`
 	DefaultAction        Action    `json:"defaultAction"`
-	QuarantinePath       string    `json:"quarantinePath"`
 	UpdatedAt            time.Time `json:"updatedAt"`
 }
 
-// Repository defines persistence for cleanup history, protected directories, and settings.
+// Repository defines persistence for protected directories and settings.
 type Repository interface {
-	RecordCleanup(h *History) (int64, error)
-	ListCleanupHistory(limit int) ([]History, error)
 	ListProtectedDirs() ([]ProtectedDirectory, error)
 	AddProtectedDir(dir *ProtectedDirectory) error
 	GetSettings() (*UserSettings, error)
 	SaveSettings(s *UserSettings) error
+}
+
+// RecycleBin moves files safely to the OS recycle bin.
+type RecycleBin interface {
+	MoveBatch(paths []string) error
+	Move(path string) error
 }

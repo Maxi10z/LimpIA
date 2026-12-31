@@ -1,51 +1,15 @@
-import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Trash2 } from 'lucide-react'
-import type { ColumnDef } from '@tanstack/react-table'
 import { DataTable } from '../components/ui/DataTable'
 import { useAppStore } from '../stores/useAppStore'
-import type { FileEntry } from '../types/models'
-import { formatBytes, formatDate } from '../utils/format'
-
-const columns: ColumnDef<FileEntry, unknown>[] = [
-  { accessorKey: 'name', header: 'Nombre' },
-  { accessorKey: 'path', header: 'Ruta' },
-  {
-    accessorKey: 'sizeBytes',
-    header: 'Tamaño',
-    cell: ({ getValue }) => formatBytes(Number(getValue())),
-  },
-  {
-    accessorKey: 'modifiedAt',
-    header: 'Última modificación',
-    cell: ({ getValue }) => formatDate(String(getValue())),
-  },
-]
+import { useRowSelection } from '../hooks/useRowSelection'
+import { fileTableColumns } from '../utils/fileColumns'
+import { formatBytes } from '../utils/format'
 
 export function OldFilesPage() {
   const { oldFiles, settings, isDemoData, addPathsToCleanup } = useAppStore()
   const navigate = useNavigate()
-  const [selected, setSelected] = useState<Set<string>>(new Set())
-
-  const toggleRow = (id: string) => {
-    setSelected((prev) => {
-      const next = new Set(prev)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
-    })
-  }
-
-  const toggleAll = (ids: string[], checked: boolean) => {
-    setSelected((prev) => {
-      const next = new Set(prev)
-      for (const id of ids) {
-        if (checked) next.add(id)
-        else next.delete(id)
-      }
-      return next
-    })
-  }
+  const { selected, toggleRow, toggleAll } = useRowSelection()
 
   const targetFiles = selected.size > 0 ? oldFiles.filter((f) => selected.has(f.path)) : oldFiles
   const totalBytes = targetFiles.reduce((acc, f) => acc + f.sizeBytes, 0)
@@ -82,7 +46,7 @@ export function OldFilesPage() {
       </div>
       <DataTable
         data={oldFiles}
-        columns={columns}
+        columns={fileTableColumns}
         searchPlaceholder="Buscar archivos antiguos..."
         selectable
         getRowId={(r) => r.path}

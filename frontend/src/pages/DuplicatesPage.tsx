@@ -1,9 +1,9 @@
-import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Trash2 } from 'lucide-react'
 import type { ColumnDef } from '@tanstack/react-table'
 import { DataTable } from '../components/ui/DataTable'
 import { useAppStore } from '../stores/useAppStore'
+import { useRowSelection } from '../hooks/useRowSelection'
 import type { DuplicateGroup } from '../types/models'
 import { formatBytes } from '../utils/format'
 
@@ -44,27 +44,7 @@ const columns: ColumnDef<DuplicateGroup, unknown>[] = [
 export function DuplicatesPage() {
   const { duplicates, isDemoData, addPathsToCleanup } = useAppStore()
   const navigate = useNavigate()
-  const [selected, setSelected] = useState<Set<string>>(new Set())
-
-  const toggleRow = (id: string) => {
-    setSelected((prev) => {
-      const next = new Set(prev)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
-    })
-  }
-
-  const toggleAll = (ids: string[], checked: boolean) => {
-    setSelected((prev) => {
-      const next = new Set(prev)
-      for (const id of ids) {
-        if (checked) next.add(id)
-        else next.delete(id)
-      }
-      return next
-    })
-  }
+  const { selected, toggleRow, toggleAll } = useRowSelection()
 
   const targetGroups =
     selected.size > 0 ? duplicates.filter((g) => selected.has(g.sha256)) : duplicates

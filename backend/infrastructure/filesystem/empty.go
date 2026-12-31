@@ -3,15 +3,17 @@ package filesystem
 import (
 	"os"
 	"path/filepath"
+	"strings"
 
 	"smartcleaner/backend/domain/file"
 	"smartcleaner/backend/infrastructure/windows"
 )
 
 // FindEmptyFolders returns directories under rootPaths that contain no entries.
-// Protected system paths and excludePaths are skipped. Never modifies any directory.
+// Protected system paths, installed apps, dot/tool directories, internal AppData,
+// and excludePaths are skipped. Never modifies any directory.
 func FindEmptyFolders(rootPaths, excludePaths []string) []file.EmptyFolder {
-	excluded := append(windows.CriticalSystemPaths(), excludePaths...)
+	excluded := append(windows.AllProtectedPaths(), excludePaths...)
 	var empty []file.EmptyFolder
 
 	for _, root := range rootPaths {
@@ -22,8 +24,15 @@ func FindEmptyFolders(rootPaths, excludePaths []string) []file.EmptyFolder {
 			if err != nil || !d.IsDir() {
 				return nil
 			}
-			if windows.IsProtectedPath(path, excluded) {
+			if windows.IsProtectedDirForWalk(path, excluded) {
 				return filepath.SkipDir
+			}
+			lower := strings.ToLower(filepath.Clean(path))
+			if strings.HasSuffix(lower, `\appdata`) ||
+				strings.HasSuffix(lower, `\appdata\local`) ||
+				strings.HasSuffix(lower, `\appdata\local\microsoft`) ||
+				strings.HasSuffix(lower, `\appdata\local\microsoft\windows`) {
+				return nil
 			}
 			entries, readErr := os.ReadDir(path)
 			if readErr != nil {

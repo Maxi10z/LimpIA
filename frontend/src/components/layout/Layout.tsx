@@ -7,11 +7,9 @@ import {
   FileArchive,
   FolderOpen,
   Trash2,
-  History,
   Settings,
   Sun,
   Moon,
-  Sparkles,
   Eraser,
 } from 'lucide-react'
 import { useAppStore } from '../../stores/useAppStore'
@@ -19,7 +17,6 @@ import logo from '../../assets/logo.png'
 
 const navItems = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard },
-  { to: '/recommendations', label: 'Recomendaciones', icon: Sparkles },
   { to: '/temp-files', label: 'Temporales', icon: Eraser },
   { to: '/scan', label: 'Análisis del sistema', icon: HardDrive },
   { to: '/old-files', label: 'Archivos antiguos', icon: Clock },
@@ -27,7 +24,6 @@ const navItems = [
   { to: '/large-files', label: 'Archivos grandes', icon: FileArchive },
   { to: '/empty-folders', label: 'Carpetas vacías', icon: FolderOpen },
   { to: '/cleanup', label: 'Limpieza', icon: Trash2 },
-  { to: '/history', label: 'Historial', icon: History },
   { to: '/settings', label: 'Configuración', icon: Settings },
 ]
 

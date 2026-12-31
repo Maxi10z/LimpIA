@@ -14,33 +14,25 @@ import (
 	"smartcleaner/backend/application/assistant"
 	"smartcleaner/backend/application/cleanup_manager"
 	"smartcleaner/backend/application/duplicate_detector"
-	"smartcleaner/backend/application/recommender"
 	"smartcleaner/backend/application/scanner"
 	"smartcleaner/backend/application/system_info"
 	"smartcleaner/backend/domain/cleanup"
 	"smartcleaner/backend/domain/duplicate"
 	"smartcleaner/backend/domain/file"
-	"smartcleaner/backend/domain/recommendation"
 	"smartcleaner/backend/domain/scan"
-	"smartcleaner/backend/infrastructure/database"
-	"smartcleaner/backend/infrastructure/filesystem"
-	"smartcleaner/backend/infrastructure/windows"
 )
 
 // SmartCleanerService is the Wails v3 bound service exposed to the React frontend.
-// All filesystem access goes strictly through this backend boundary.
+// It delegates exclusively to application services, respecting hexagonal architecture.
 type SmartCleanerService struct {
-	app         *application.App
-	logger      *slog.Logger
-	scannerSvc  *scanner.Service
-	analyzerSvc *analyzer.Service
-	dupSvc      *duplicate_detector.Service
-	cleanupSvc  *cleanup_manager.Service
-	sysInfoSvc  *system_info.Service
-	scanRepo    *database.ScanRepository
-	fileRepo    *database.FileRepository
-	dupRepo     *database.DuplicateRepository
-	cleanupRepo *database.CleanupRepository
+	app          *application.App
+	logger       *slog.Logger
+	scannerSvc   *scanner.Service
+	analyzerSvc  *analyzer.Service
+	dupSvc       *duplicate_detector.Service
+	cleanupSvc   *cleanup_manager.Service
+	sysInfoSvc   *system_info.Service
+	assistantSvc *assistant.Service
 }
 
 func NewSmartCleanerService(
@@ -50,22 +42,16 @@ func NewSmartCleanerService(
 	dupSvc *duplicate_detector.Service,
 	cleanupSvc *cleanup_manager.Service,
 	sysInfoSvc *system_info.Service,
-	scanRepo *database.ScanRepository,
-	fileRepo *database.FileRepository,
-	dupRepo *database.DuplicateRepository,
-	cleanupRepo *database.CleanupRepository,
+	assistantSvc *assistant.Service,
 ) *SmartCleanerService {
 	return &SmartCleanerService{
-		logger:      logger,
-		scannerSvc:  scannerSvc,
-		analyzerSvc: analyzerSvc,
-		dupSvc:      dupSvc,
-		cleanupSvc:  cleanupSvc,
-		sysInfoSvc:  sysInfoSvc,
-		scanRepo:    scanRepo,
-		fileRepo:    fileRepo,
-		dupRepo:     dupRepo,
-		cleanupRepo: cleanupRepo,
+		logger:       logger,
+		scannerSvc:   scannerSvc,
+		analyzerSvc:  analyzerSvc,
+		dupSvc:       dupSvc,
+		cleanupSvc:   cleanupSvc,
+		sysInfoSvc:   sysInfoSvc,
+		assistantSvc: assistantSvc,
 	}
 }
 
@@ -95,14 +81,14 @@ func (s *SmartCleanerService) GetScanProgress() scan.Progress {
 	return s.scannerSvc.GetProgress()
 }
 
-// GetScanHistory returns recent scan sessions from SQLite.
+// GetScanHistory returns recent scan sessions from persistence.
 func (s *SmartCleanerService) GetScanHistory(limit int) ([]scan.History, error) {
-	return s.scanRepo.ListRecent(limit)
+	return s.scannerSvc.ListRecent(limit)
 }
 
 // GetScanFiles returns paginated file metadata for a given scan.
 func (s *SmartCleanerService) GetScanFiles(scanID int64, limit, offset int) ([]file.FileEntry, error) {
-	return s.fileRepo.ListByScan(scanID, limit, offset)
+	return s.scannerSvc.ListFiles(scanID, limit, offset)
 }
 
 // FindLargeFiles returns files exceeding minSizeBytes for a scan.
@@ -115,38 +101,22 @@ func (s *SmartCleanerService) FindOldFiles(scanID int64, thresholdDays int, limi
 	return s.analyzerSvc.FindOldFiles(scanID, thresholdDays, limit)
 }
 
-// GetDuplicates returns detected duplicate groups for a scan.
+// GetCategoryBreakdown returns aggregated file size and count per category for a scan.
+func (s *SmartCleanerService) GetCategoryBreakdown(scanID int64) ([]file.CategoryStat, error) {
+	return s.analyzerSvc.GetCategoryBreakdown(scanID)
+}
+
+// GetDuplicates returns detected duplicate groups for a scan, filtering out protected paths.
 func (s *SmartCleanerService) GetDuplicates(scanID int64) ([]duplicate.Group, error) {
-	return s.dupRepo.ListByScan(scanID)
+	return s.dupSvc.ListFiltered(scanID)
 }
 
 // FindEmptyFolders scans rootPaths for empty directories without modifying anything.
 func (s *SmartCleanerService) FindEmptyFolders(rootPaths []string) []file.EmptyFolder {
-	return filesystem.FindEmptyFolders(rootPaths, nil)
+	return s.scannerSvc.FindEmptyFolders(rootPaths)
 }
 
-// GetInstalledApps returns large installed Windows applications and games (read-only).
-func (s *SmartCleanerService) GetInstalledApps() []windows.InstalledApp {
-	return windows.ListInstalledApps()
-}
-
-// GetRecommendations builds prioritized cleanup suggestions from scan data and installed apps.
-func (s *SmartCleanerService) GetRecommendations(scanID int64) []recommendation.Item {
-	var files []file.FileEntry
-	var dups []duplicate.Group
-	if scanID > 0 {
-		if f, err := s.fileRepo.ListByScan(scanID, 5000, 0); err == nil {
-			files = f
-		}
-		if d, err := s.dupRepo.ListByScan(scanID); err == nil {
-			dups = d
-		}
-	}
-	apps := windows.ListInstalledApps()
-	return recommender.NewService().Generate(files, dups, apps)
-}
-
-// GetSystemInfo returns real-time host and drive capacity information via gopsutil.
+// GetSystemInfo returns real-time host and drive capacity information.
 func (s *SmartCleanerService) GetSystemInfo() (*system_info.SystemSummary, error) {
 	return s.sysInfoSvc.GetSummary()
 }
@@ -168,29 +138,34 @@ func (s *SmartCleanerService) PreviewCleanup(req cleanup.Request) (*cleanup.Prev
 	return s.cleanupSvc.BuildPreview(req)
 }
 
-// RequestCleanup enforces explicit authorization and safety checks.
-func (s *SmartCleanerService) RequestCleanup(req cleanup.Request) (*cleanup.History, error) {
+// RequestCleanup enforces explicit authorization and moves allowed files to the Recycle Bin.
+func (s *SmartCleanerService) RequestCleanup(req cleanup.Request) (*cleanup.Result, error) {
 	return s.cleanupSvc.Execute(req)
-}
-
-// RestoreCleanup restores quarantined files from a previous cleanup history entry.
-func (s *SmartCleanerService) RestoreCleanup(history cleanup.History) (int, error) {
-	return s.cleanupSvc.Restore(history)
-}
-
-// GetCleanupHistory returns recent cleanup operations.
-func (s *SmartCleanerService) GetCleanupHistory(limit int) ([]cleanup.History, error) {
-	return s.cleanupRepo.ListCleanupHistory(limit)
 }
 
 // GetSettings returns user settings stored in SQLite.
 func (s *SmartCleanerService) GetSettings() (*cleanup.UserSettings, error) {
-	return s.cleanupRepo.GetSettings()
+	return s.cleanupSvc.GetSettings()
 }
 
 // SaveSettings updates user settings in SQLite.
 func (s *SmartCleanerService) SaveSettings(settings cleanup.UserSettings) error {
-	return s.cleanupRepo.SaveSettings(&settings)
+	return s.cleanupSvc.SaveSettings(&settings)
+}
+
+// GetTempLocations returns existing Windows temporary and cache folders.
+func (s *SmartCleanerService) GetTempLocations() []string {
+	return s.scannerSvc.GetTempLocations()
+}
+
+// ScanTempFiles scans all known Windows temporary and cache folders directly (read-only).
+func (s *SmartCleanerService) ScanTempFiles(limit int) []file.FileEntry {
+	return s.scannerSvc.ScanTempFiles(limit)
+}
+
+// AskAboutFile evaluates whether a file path is safe to delete and answers the user's question.
+func (s *SmartCleanerService) AskAboutFile(question string, targetPath string) assistant.Reply {
+	return s.assistantSvc.Ask(question, targetPath, nil)
 }
 
 // GetTempLocations returns existing Windows temporary and cache folders (%TEMP%, Temp, Prefetch, etc.).
@@ -257,5 +232,5 @@ func (s *SmartCleanerService) AskAboutFile(question string, targetPath string) a
 
 // GetProtectedDirectories returns configured protected directories.
 func (s *SmartCleanerService) GetProtectedDirectories() ([]cleanup.ProtectedDirectory, error) {
-	return s.cleanupRepo.ListProtectedDirs()
+	return s.cleanupSvc.ListProtectedDirs()
 }

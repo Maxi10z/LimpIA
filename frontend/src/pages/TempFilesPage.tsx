@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Copy, Eraser, Loader2, RefreshCw, ShieldCheck, Trash2, Search } from 'lucide-react'
+import { Copy, Eraser, Loader2, RefreshCw, Trash2, Search } from 'lucide-react'
 import { isWailsRuntime, smartCleanerApi } from '../services/api'
+import { useAppStore } from '../stores/useAppStore'
 import type { FileEntry } from '../types/models'
 import { formatBytes } from '../utils/format'
 
 export function TempFilesPage() {
+  const refreshSystemInfo = useAppStore((s) => s.refreshSystemInfo)
   const [files, setFiles] = useState<FileEntry[]>([])
   const [locations, setLocations] = useState<string[]>([])
   const [selected, setSelected] = useState<Set<string>>(new Set())
@@ -76,21 +78,21 @@ export function TempFilesPage() {
     }
   }
 
-  const handleCleanup = async (action: 'quarantine' | 'recycle_bin') => {
+  const handleCleanup = async () => {
     if (selected.size === 0) return
-    const dest = action === 'quarantine' ? 'cuarentena' : 'la Papelera de reciclaje'
     setCleaning(true)
-    setCleaningLabel(`Enviando ${selected.size.toLocaleString('es-ES')} archivo(s) a ${dest}...`)
+    setCleaningLabel(`Enviando ${selected.size.toLocaleString('es-ES')} archivo(s) a la Papelera de reciclaje...`)
     setMessage(null)
     try {
-      const history = await smartCleanerApi.requestCleanup(Array.from(selected), action, true)
-      const count = history?.fileCount ?? 0
-      const bytes = history?.bytesAffected ?? 0
+      const result = await smartCleanerApi.requestCleanup(Array.from(selected), true)
+      const count = result?.fileCount ?? 0
+      const bytes = result?.bytesAffected ?? 0
       setMessage({
         type: 'ok',
-        text: `Se movieron ${count} archivo(s) (${formatBytes(bytes)}) a ${dest}.`,
+        text: `Se movieron ${count} archivo(s) (${formatBytes(bytes)}) a la Papelera de reciclaje.`,
       })
       await loadTemps()
+      void refreshSystemInfo()
     } catch (err) {
       setMessage({
         type: 'err',
@@ -207,14 +209,7 @@ export function TempFilesPage() {
           </div>
           <div className="flex flex-wrap gap-2">
             <button
-              onClick={() => void handleCleanup('quarantine')}
-              disabled={!wailsAvailable || selected.size === 0 || cleaning}
-              className="flex items-center gap-2 rounded-lg border border-blue-500/40 bg-blue-500/10 px-3 py-1.5 text-xs font-medium text-blue-300 hover:bg-blue-500/20 disabled:opacity-50"
-            >
-              <ShieldCheck className="h-4 w-4" /> Cuarentena
-            </button>
-            <button
-              onClick={() => void handleCleanup('recycle_bin')}
+              onClick={() => void handleCleanup()}
               disabled={!wailsAvailable || selected.size === 0 || cleaning}
               className="flex items-center gap-2 rounded-lg bg-red-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-red-500 disabled:opacity-50"
             >

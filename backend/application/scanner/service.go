@@ -9,17 +9,19 @@ import (
 	"smartcleaner/backend/application/duplicate_detector"
 	"smartcleaner/backend/domain/file"
 	"smartcleaner/backend/domain/scan"
-	"smartcleaner/backend/infrastructure/filesystem"
 	"smartcleaner/backend/shared"
 )
 
 // Service orchestrates read-only storage scans with cancellation and progress reporting.
 type Service struct {
-	walker   *filesystem.Walker
-	scanRepo scan.Repository
-	fileRepo file.Repository
-	dupSvc   *duplicate_detector.Service
-	logger   *slog.Logger
+	walker      scan.Walker
+	emptyFinder file.EmptyFolderScanner
+	tempScanner file.TempFileScanner
+	safety      file.SafetyChecker
+	scanRepo    scan.Repository
+	fileRepo    file.Repository
+	dupSvc      *duplicate_detector.Service
+	logger      *slog.Logger
 
 	mu         sync.Mutex
 	running    bool
@@ -28,18 +30,24 @@ type Service struct {
 }
 
 func NewService(
-	walker *filesystem.Walker,
+	walker scan.Walker,
+	emptyFinder file.EmptyFolderScanner,
+	tempScanner file.TempFileScanner,
+	safety file.SafetyChecker,
 	scanRepo scan.Repository,
 	fileRepo file.Repository,
 	dupSvc *duplicate_detector.Service,
 	logger *slog.Logger,
 ) *Service {
 	return &Service{
-		walker:   walker,
-		scanRepo: scanRepo,
-		fileRepo: fileRepo,
-		dupSvc:   dupSvc,
-		logger:   logger,
+		walker:      walker,
+		emptyFinder: emptyFinder,
+		tempScanner: tempScanner,
+		safety:      safety,
+		scanRepo:    scanRepo,
+		fileRepo:    fileRepo,
+		dupSvc:      dupSvc,
+		logger:      logger,
 	}
 }
 
@@ -177,4 +185,33 @@ func (s *Service) GetProgress() scan.Progress {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.progress
+}
+
+func (s *Service) ListRecent(limit int) ([]scan.History, error) {
+	return s.scanRepo.ListRecent(limit)
+}
+
+func (s *Service) ListFiles(scanID int64, limit, offset int) ([]file.FileEntry, error) {
+	return s.fileRepo.ListByScan(scanID, limit, offset)
+}
+
+func (s *Service) FindEmptyFolders(rootPaths []string) []file.EmptyFolder {
+	if s.emptyFinder == nil {
+		return nil
+	}
+	return s.emptyFinder.FindEmptyFolders(rootPaths, nil)
+}
+
+func (s *Service) GetTempLocations() []string {
+	if s.safety == nil {
+		return nil
+	}
+	return s.safety.TempLocations()
+}
+
+func (s *Service) ScanTempFiles(limit int) []file.FileEntry {
+	if s.tempScanner == nil || s.safety == nil {
+		return nil
+	}
+	return s.tempScanner.ScanTempFiles(s.safety.TempLocations(), limit)
 }

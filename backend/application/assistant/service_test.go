@@ -1,9 +1,13 @@
 package assistant
 
-import "testing"
+import (
+	"testing"
+
+	"smartcleaner/backend/infrastructure/windows"
+)
 
 func TestAskSafetyRules(t *testing.T) {
-	svc := NewService()
+	svc := NewService(windows.NewProtectionAdapter())
 
 	r1 := svc.Ask("¿es seguro borrar?", `C:\Windows\System32\kernel32.dll`, nil)
 	if r1.Risk != RiskBlocked || r1.SafeToDelete {

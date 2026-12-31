@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -35,7 +36,7 @@ func (w *Walker) Walk(
 		Status: scan.StatusRunning,
 	}
 
-	excluded := append(windows.CriticalSystemPaths(), opts.ExcludePaths...)
+	excluded := append(windows.AllProtectedPaths(), opts.ExcludePaths...)
 
 	for _, root := range opts.RootPaths {
 		if len(root) == 2 && root[1] == ':' {
@@ -67,10 +68,11 @@ func (w *Walker) Walk(
 				return nil
 			}
 
-			if windows.IsProtectedPath(path, excluded) {
-				if d.IsDir() {
+			if d.IsDir() {
+				if windows.IsProtectedDirForWalk(path, excluded) {
 					return filepath.SkipDir
 				}
+			} else if windows.IsProtectedFile(path, excluded) {
 				return nil
 			}
 
@@ -106,7 +108,7 @@ func (w *Walker) Walk(
 					ModifiedAt: info.ModTime(),
 					IsDir:      d.IsDir(),
 					IsSymlink:  isSymlink,
-					Category:   classifyFile(d.Name(), path),
+					Category:   windows.ClassifyFile(d.Name(), path),
 					RecordedAt: time.Now(),
 				})
 			}
@@ -140,48 +142,53 @@ func (w *Walker) Walk(
 	return progress, nil
 }
 
-func classifyFile(name, fullPath string) file.Category {
-	lowerPath := strings.ToLower(filepath.Clean(fullPath))
-	switch {
-	case strings.Contains(lowerPath, `\windows\temp\`) ||
-		strings.Contains(lowerPath, `\appdata\local\temp\`) ||
-		strings.Contains(lowerPath, `\crashdumps\`) ||
-		strings.HasSuffix(lowerPath, `\windows\temp`) ||
-		strings.HasSuffix(lowerPath, `\appdata\local\temp`):
-		return file.CategoryTemporary
-	case strings.Contains(lowerPath, `\windows\prefetch\`) ||
-		strings.Contains(lowerPath, `\softwaredistribution\download\`) ||
-		strings.Contains(lowerPath, `\inetcache\`) ||
-		strings.HasSuffix(lowerPath, `\windows\prefetch`) ||
-		strings.HasSuffix(lowerPath, `\softwaredistribution\download`):
-		return file.CategoryCache
-	}
-	return classifyByExtension(name)
+// FindEmptyFolders implements file.EmptyFolderScanner via the filesystem adapter.
+func (w *Walker) FindEmptyFolders(rootPaths, excludePaths []string) []file.EmptyFolder {
+	return FindEmptyFolders(rootPaths, excludePaths)
 }
 
-func classifyByExtension(name string) file.Category {
-	switch strings.ToLower(filepath.Ext(name)) {
-	case ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".txt", ".md":
-		return file.CategoryDocument
-	case ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".bmp", ".ico":
-		return file.CategoryImage
-	case ".mp4", ".mkv", ".avi", ".mov", ".wmv", ".webm":
-		return file.CategoryVideo
-	case ".mp3", ".wav", ".flac", ".aac", ".ogg", ".m4a":
-		return file.CategoryAudio
-	case ".zip", ".rar", ".7z", ".tar", ".gz":
-		return file.CategoryArchive
-	case ".msi", ".dmg", ".pkg", ".deb":
-		return file.CategoryInstaller
-	case ".tmp", ".temp", ".bak", ".old", ".dmp", ".log":
-		return file.CategoryTemporary
-	case ".cache", ".pf":
-		return file.CategoryCache
-	case ".exe", ".dll", ".sys":
-		return file.CategoryExecutable
-	case ".go", ".ts", ".tsx", ".js", ".jsx", ".py", ".rs", ".java", ".cs", ".cpp", ".json", ".yaml", ".yml":
-		return file.CategoryCode
-	default:
-		return file.CategoryOther
+// ScanTempFiles implements file.TempFileScanner by reading known Windows temp roots safely.
+func (w *Walker) ScanTempFiles(roots []string, limit int) []file.FileEntry {
+	var results []file.FileEntry
+	seen := make(map[string]bool)
+
+	for _, root := range roots {
+		_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, walkErr error) error {
+			if walkErr != nil || d.IsDir() {
+				return nil
+			}
+			if windows.IsProtectedExtension(path) ||
+				windows.IsProtectedFileName(path) ||
+				windows.IsProtectedDotOrToolDir(path, false) {
+				return nil
+			}
+			key := strings.ToLower(filepath.Clean(path))
+			if seen[key] {
+				return nil
+			}
+			info, err := d.Info()
+			if err != nil {
+				return nil
+			}
+			seen[key] = true
+			results = append(results, file.FileEntry{
+				Name:       d.Name(),
+				Path:       path,
+				Extension:  strings.ToLower(filepath.Ext(d.Name())),
+				SizeBytes:  info.Size(),
+				ModifiedAt: info.ModTime(),
+				Category:   windows.ClassifyFile(d.Name(), path),
+				RecordedAt: time.Now(),
+			})
+			return nil
+		})
 	}
+
+	sort.Slice(results, func(i, j int) bool {
+		return results[i].SizeBytes > results[j].SizeBytes
+	})
+	if limit > 0 && len(results) > limit {
+		results = results[:limit]
+	}
+	return results
 }
