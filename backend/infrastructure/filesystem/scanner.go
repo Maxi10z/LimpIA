@@ -73,7 +73,7 @@ func (w *Walker) Walk(
 				}
 				return nil
 			}
-			if !d.IsDir() && windows.IsProtectedExtension(path) {
+			if !d.IsDir() && (windows.IsProtectedExtension(path) || windows.IsProtectedFileName(path) || windows.IsAppDataInternalPath(path)) {
 				return nil
 			}
 

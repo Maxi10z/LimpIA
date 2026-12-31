@@ -212,6 +212,9 @@ func (s *SmartCleanerService) ScanTempFiles(limit int) []file.FileEntry {
 			if walkErr != nil || d.IsDir() {
 				return nil
 			}
+			if windows.IsProtectedExtension(path) {
+				return nil
+			}
 			key := strings.ToLower(filepath.Clean(path))
 			if seen[key] {
 				return nil

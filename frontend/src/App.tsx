@@ -2,7 +2,6 @@ import { useEffect } from 'react'
 import { BrowserRouter, Routes, Route } from 'react-router-dom'
 import { Layout } from './components/layout/Layout'
 import { DashboardPage } from './pages/DashboardPage'
-import { RecommendationsPage } from './pages/RecommendationsPage'
 import { TempFilesPage } from './pages/TempFilesPage'
 import { ScanPage } from './pages/ScanPage'
 import { OldFilesPage } from './pages/OldFilesPage'
@@ -37,7 +36,6 @@ export function App() {
       <Routes>
         <Route path="/" element={<Layout />}>
           <Route index element={<DashboardPage />} />
-          <Route path="recommendations" element={<RecommendationsPage />} />
           <Route path="temp-files" element={<TempFilesPage />} />
           <Route path="scan" element={<ScanPage />} />
           <Route path="old-files" element={<OldFilesPage />} />

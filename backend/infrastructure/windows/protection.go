@@ -21,6 +21,13 @@ func CriticalSystemPaths() []string {
 		filepath.Join(systemDrive, `\`, "$Recycle.Bin"),
 		filepath.Join(systemDrive, `\`, "Recovery"),
 		filepath.Join(systemDrive, `\`, "Boot"),
+		filepath.Join(systemDrive, `\`, "Riot Games"),
+		filepath.Join(systemDrive, `\`, "XboxGames"),
+		filepath.Join(systemDrive, `\`, "SteamLibrary"),
+		filepath.Join(systemDrive, `\`, "Epic Games"),
+		filepath.Join(systemDrive, `\`, "GOG Games"),
+		filepath.Join(systemDrive, `\`, "Battle.net"),
+		filepath.Join(systemDrive, `\`, "EA Games"),
 	}
 	return paths
 }
@@ -108,20 +115,68 @@ var CriticalFileExtensions = map[string]bool{
 	".reg":      true, // Registry files
 	".manifest": true, // Application/side-by-side manifests
 	".config":   true, // Application runtime configs
+	".sig":      true, // Digital signatures (e.g. widevinecdm.dll.sig)
+	".node":     true, // Native Node/Electron addon binaries
+	".pyd":      true, // Python extension modules
+	".winmd":    true, // Windows Runtime metadata
+	".tlb":      true, // COM type libraries
+	".olb":      true, // Object libraries
+	".asar":     true, // Electron application bundles
+	".pak":      true, // Chromium/app/game resource packs
+	".ucas":     true, // Unreal Engine game asset container
+	".utoc":     true, // Unreal Engine asset table of contents
+	".vpk":      true, // Valve/Source game asset archive
+	".rpf":      true, // Rockstar game asset archive
+	".bsa":      true, // Bethesda game archive
+	".ba2":      true, // Bethesda game archive
+}
+
+// CriticalFileNames lists exact filenames (lowercase) that belong to Windows
+// or installed applications and must not be suggested for deletion.
+var CriticalFileNames = map[string]bool{
+	"manifest.json":  true,
+	"desktop.ini":    true,
+	"ntuser.dat":     true,
+	"usrclass.dat":   true,
+	"package.json":   true,
+	"version.json":   true,
+	"checksums.json": true,
+	"iconcache.db":   true,
 }
 
 // IsProtectedExtension reports whether targetPath has a critical extension
-// (such as .dll, .sys, .drv, etc.) that must never be deleted by cleanup.
+// (such as .dll, .sys, .drv, .sig, etc.) that must never be deleted by cleanup.
 func IsProtectedExtension(targetPath string) bool {
 	ext := strings.ToLower(filepath.Ext(targetPath))
 	return CriticalFileExtensions[ext]
 }
 
+// IsProtectedFileName reports whether targetPath has a critical exact filename
+// (such as manifest.json or desktop.ini) used by Windows or installed apps.
+func IsProtectedFileName(targetPath string) bool {
+	name := strings.ToLower(filepath.Base(targetPath))
+	return CriticalFileNames[name]
+}
+
+// IsAppDataInternalPath reports whether targetPath is inside a user AppData
+// directory (Local, Roaming, LocalLow) excluding explicitly safe temp/cache folders.
+func IsAppDataInternalPath(targetPath string) bool {
+	cleaned := strings.ToLower(filepath.Clean(targetPath))
+	if strings.Contains(cleaned, `\appdata\local\temp`) ||
+		strings.Contains(cleaned, `\appdata\local\crashdumps`) ||
+		strings.Contains(cleaned, `\appdata\local\microsoft\windows\inetcache`) {
+		return false
+	}
+	return strings.Contains(cleaned, `\appdata\local\`) ||
+		strings.Contains(cleaned, `\appdata\roaming\`) ||
+		strings.Contains(cleaned, `\appdata\locallow\`)
+}
+
 // IsProtectedFile reports whether targetPath should be blocked from cleanup
-// either because it has a critical extension or because it resides in a
-// protected directory.
+// because it has a critical extension, critical filename, resides in internal
+// AppData, or resides in a protected system directory.
 func IsProtectedFile(targetPath string, protectedDirs []string) bool {
-	if IsProtectedExtension(targetPath) {
+	if IsProtectedExtension(targetPath) || IsProtectedFileName(targetPath) || IsAppDataInternalPath(targetPath) {
 		return true
 	}
 	return IsProtectedPath(targetPath, protectedDirs)

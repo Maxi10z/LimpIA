@@ -11,7 +11,6 @@ import {
   Settings,
   Sun,
   Moon,
-  Sparkles,
   Eraser,
 } from 'lucide-react'
 import { useAppStore } from '../../stores/useAppStore'
@@ -19,7 +18,6 @@ import logo from '../../assets/logo.png'
 
 const navItems = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard },
-  { to: '/recommendations', label: 'Recomendaciones', icon: Sparkles },
   { to: '/temp-files', label: 'Temporales', icon: Eraser },
   { to: '/scan', label: 'Análisis del sistema', icon: HardDrive },
   { to: '/old-files', label: 'Archivos antiguos', icon: Clock },

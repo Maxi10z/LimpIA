@@ -40,4 +40,19 @@ func TestIsProtectedExtensionAndFile(t *testing.T) {
 	if IsProtectedExtension(`C:\Users\Test\temp\cache.tmp`) {
 		t.Fatalf("expected .tmp not to be protected")
 	}
+	if !IsProtectedExtension(`C:\Users\Test\CEF\widevinecdm.dll.sig`) {
+		t.Fatalf("expected .sig to be protected")
+	}
+	if !IsProtectedFileName(`C:\Users\Test\WidevineCdm\4.10.2830.100\manifest.json`) {
+		t.Fatalf("expected manifest.json to be protected")
+	}
+	if !IsAppDataInternalPath(`C:\Users\maxip\AppData\Local\CEF\User Data\WidevineCdm\manifest.json`) {
+		t.Fatalf("expected internal AppData\\Local path to be protected")
+	}
+	if IsAppDataInternalPath(`C:\Users\maxip\AppData\Local\Temp\foo.tmp`) {
+		t.Fatalf("expected AppData\\Local\\Temp not to be treated as internal app data")
+	}
+	if !IsProtectedExtension(`C:\Riot Games\VALORANT\live\ShooterGame\Content\Paks\pakchunk10-WindowsClient.ucas`) {
+		t.Fatalf("expected .ucas game asset to be protected")
+	}
 }

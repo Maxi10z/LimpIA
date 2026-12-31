@@ -24,7 +24,7 @@ func NewService(hasher hashing.Hasher, dupRepo duplicate.Repository) *Service {
 func (s *Service) Detect(scanID int64, entries []file.FileEntry) ([]duplicate.Group, error) {
 	bySize := make(map[int64][]file.FileEntry)
 	for _, e := range entries {
-		if e.IsDir || e.IsInaccessible || e.SizeBytes == 0 || windows.IsProtectedExtension(e.Path) {
+		if e.IsDir || e.IsInaccessible || e.SizeBytes == 0 || windows.IsProtectedExtension(e.Path) || windows.IsProtectedFileName(e.Path) || windows.IsAppDataInternalPath(e.Path) {
 			continue
 		}
 		bySize[e.SizeBytes] = append(bySize[e.SizeBytes], e)
