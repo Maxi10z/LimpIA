@@ -40,6 +40,7 @@ interface AppState {
   addPathsToCleanup: (paths: string[]) => void
   clearPendingCleanupPaths: () => void
   hydrateFromBackend: () => Promise<void>
+  refreshSystemInfo: () => Promise<void>
   loadScanResults: (scanId: number) => Promise<void>
   updateSettings: (next: Partial<UserSettings>) => Promise<void>
 }
@@ -92,6 +93,23 @@ export const useAppStore = create<AppState>((set, get) => ({
       }
     } catch {
       // Keep demo data if the Wails runtime is not attached or fails.
+    }
+  },
+  refreshSystemInfo: async () => {
+    try {
+      const [sysInfo, history] = await Promise.all([
+        smartCleanerApi.getSystemInfo(),
+        smartCleanerApi.getScanHistory(20),
+      ])
+      if (sysInfo) {
+        set({
+          systemInfo: sysInfo,
+          scanHistory: history ?? get().scanHistory,
+          isDemoData: false,
+        })
+      }
+    } catch {
+      // Keep current values if backend refresh fails.
     }
   },
   loadScanResults: async (scanId: number) => {

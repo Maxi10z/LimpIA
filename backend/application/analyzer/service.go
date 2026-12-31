@@ -1,6 +1,8 @@
 package analyzer
 
 import (
+	"path/filepath"
+	"strings"
 	"time"
 
 	"smartcleaner/backend/domain/file"
@@ -30,6 +32,15 @@ func NewService(fileRepo file.Repository) *Service {
 	return &Service{fileRepo: fileRepo}
 }
 
+func isStandaloneExecutableOutsideDownloads(path string) bool {
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".exe", ".msi", ".bat", ".cmd", ".ps1", ".vbs", ".com", ".appx", ".msix":
+		return !windows.IsDownloadOrTempPath(path)
+	default:
+		return false
+	}
+}
+
 func (s *Service) FindLargeFiles(scanID int64, minSizeBytes int64, limit int) ([]file.FileEntry, error) {
 	if minSizeBytes <= 0 {
 		minSizeBytes = DefaultRules().MinLargeFileBytes
@@ -41,10 +52,10 @@ func (s *Service) FindLargeFiles(scanID int64, minSizeBytes int64, limit int) ([
 	if err != nil {
 		return nil, err
 	}
-	protected := windows.CriticalSystemPaths()
+	protected := windows.AllProtectedPaths()
 	var filtered []file.FileEntry
 	for _, f := range entries {
-		if windows.IsProtectedFile(f.Path, protected) {
+		if windows.IsProtectedFile(f.Path, protected) || isStandaloneExecutableOutsideDownloads(f.Path) {
 			continue
 		}
 		filtered = append(filtered, f)
@@ -67,14 +78,14 @@ func (s *Service) FindOldFiles(scanID int64, thresholdDays int, limit int) ([]fi
 	if err != nil {
 		return nil, err
 	}
-	protected := windows.CriticalSystemPaths()
+	protected := windows.AllProtectedPaths()
 	var filtered []file.FileEntry
 	for _, f := range entries {
 		// Skip bogus/epoch timestamps (e.g. 1970-01-01, 1979-12-31, 1980-01-01) written by installers/apps.
 		if f.ModifiedAt.IsZero() || f.ModifiedAt.Year() < 2000 {
 			continue
 		}
-		if windows.IsProtectedFile(f.Path, protected) {
+		if windows.IsProtectedFile(f.Path, protected) || isStandaloneExecutableOutsideDownloads(f.Path) {
 			continue
 		}
 		filtered = append(filtered, f)

@@ -35,7 +35,7 @@ func (w *Walker) Walk(
 		Status: scan.StatusRunning,
 	}
 
-	excluded := append(windows.CriticalSystemPaths(), opts.ExcludePaths...)
+	excluded := append(windows.AllProtectedPaths(), opts.ExcludePaths...)
 
 	for _, root := range opts.RootPaths {
 		if len(root) == 2 && root[1] == ':' {
@@ -67,13 +67,11 @@ func (w *Walker) Walk(
 				return nil
 			}
 
-			if windows.IsProtectedPath(path, excluded) {
-				if d.IsDir() {
+			if d.IsDir() {
+				if windows.IsProtectedDirForWalk(path, excluded) {
 					return filepath.SkipDir
 				}
-				return nil
-			}
-			if !d.IsDir() && (windows.IsProtectedExtension(path) || windows.IsProtectedFileName(path) || windows.IsAppDataInternalPath(path)) {
+			} else if windows.IsProtectedFile(path, excluded) {
 				return nil
 			}
 

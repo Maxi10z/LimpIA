@@ -1,16 +1,25 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Play, Square, ShieldAlert, FolderPlus, X, Sparkles } from 'lucide-react'
 import { useAppStore } from '../stores/useAppStore'
 import { isWailsRuntime, smartCleanerApi } from '../services/api'
 import { formatBytes } from '../utils/format'
 
 export function ScanPage() {
-  const { systemInfo, scanProgress } = useAppStore()
+  const { systemInfo, scanProgress, refreshSystemInfo } = useAppStore()
   const [selectedDrives, setSelectedDrives] = useState<string[]>([])
   const [customFolders, setCustomFolders] = useState<string[]>([])
   const [error, setError] = useState<string | null>(null)
   const wailsAvailable = isWailsRuntime()
   const isRunning = scanProgress?.status === 'running'
+
+  useEffect(() => {
+    void refreshSystemInfo()
+    const onFocus = () => {
+      void refreshSystemInfo()
+    }
+    window.addEventListener('focus', onFocus)
+    return () => window.removeEventListener('focus', onFocus)
+  }, [refreshSystemInfo])
 
   const toggleDrive = (mountpoint: string) => {
     setSelectedDrives((prev) =>

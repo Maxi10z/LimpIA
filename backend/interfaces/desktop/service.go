@@ -116,9 +116,30 @@ func (s *SmartCleanerService) FindOldFiles(scanID int64, thresholdDays int, limi
 	return s.analyzerSvc.FindOldFiles(scanID, thresholdDays, limit)
 }
 
-// GetDuplicates returns detected duplicate groups for a scan.
+// GetDuplicates returns detected duplicate groups for a scan, filtering out protected paths.
 func (s *SmartCleanerService) GetDuplicates(scanID int64) ([]duplicate.Group, error) {
-	return s.dupRepo.ListByScan(scanID)
+	groups, err := s.dupRepo.ListByScan(scanID)
+	if err != nil {
+		return nil, err
+	}
+	protected := windows.AllProtectedPaths()
+	var filtered []duplicate.Group
+	for _, g := range groups {
+		var safePaths []string
+		for _, p := range g.FilePaths {
+			if !windows.IsProtectedFile(p, protected) {
+				safePaths = append(safePaths, p)
+			}
+		}
+		if len(safePaths) < 2 {
+			continue
+		}
+		g.FilePaths = safePaths
+		g.FileCount = len(safePaths)
+		g.RecoverableBytes = g.SizeBytes * int64(len(safePaths)-1)
+		filtered = append(filtered, g)
+	}
+	return filtered, nil
 }
 
 // FindEmptyFolders scans rootPaths for empty directories without modifying anything.
@@ -212,7 +233,9 @@ func (s *SmartCleanerService) ScanTempFiles(limit int) []file.FileEntry {
 			if walkErr != nil || d.IsDir() {
 				return nil
 			}
-			if windows.IsProtectedExtension(path) {
+			if windows.IsProtectedExtension(path) ||
+				windows.IsProtectedFileName(path) ||
+				windows.IsProtectedDotOrToolDir(path, false) {
 				return nil
 			}
 			key := strings.ToLower(filepath.Clean(path))

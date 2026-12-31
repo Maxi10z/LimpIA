@@ -1,4 +1,5 @@
-import { HardDrive, Copy, FileSearch, Sparkles, Clock } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { HardDrive, Copy, FileSearch, Sparkles, Clock, RefreshCw } from 'lucide-react'
 import {
   ResponsiveContainer,
   BarChart,
@@ -15,7 +16,26 @@ import { DEMO_STORAGE_CATEGORIES } from '../services/demoData'
 import { formatBytes, formatDate } from '../utils/format'
 
 export function DashboardPage() {
-  const { systemInfo, scanHistory, isDemoData } = useAppStore()
+  const { systemInfo, scanHistory, isDemoData, refreshSystemInfo } = useAppStore()
+  const [refreshing, setRefreshing] = useState(false)
+
+  const handleRefresh = async () => {
+    setRefreshing(true)
+    try {
+      await refreshSystemInfo()
+    } finally {
+      setRefreshing(false)
+    }
+  }
+
+  useEffect(() => {
+    void refreshSystemInfo()
+    const onFocus = () => {
+      void refreshSystemInfo()
+    }
+    window.addEventListener('focus', onFocus)
+    return () => window.removeEventListener('focus', onFocus)
+  }, [refreshSystemInfo])
   const latestScan = scanHistory.length > 0 ? scanHistory[0] : null
   const usedPercent =
     systemInfo.totalBytes > 0
@@ -74,11 +94,21 @@ export function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-2xl font-semibold tracking-tight">Dashboard</h2>
-        <p className="text-sm text-[var(--text-secondary)]">
-          Resumen general del almacenamiento de {systemInfo.hostname} ({systemInfo.platform}).
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 className="text-2xl font-semibold tracking-tight">Dashboard</h2>
+          <p className="text-sm text-[var(--text-secondary)]">
+            Resumen general del almacenamiento de {systemInfo.hostname} ({systemInfo.platform}).
+          </p>
+        </div>
+        <button
+          onClick={() => void handleRefresh()}
+          disabled={refreshing}
+          className="flex items-center gap-2 rounded-lg border border-[var(--border-color)] bg-[var(--bg-secondary)] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-tertiary)] hover:text-[var(--text-primary)] disabled:opacity-60"
+        >
+          <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+          Actualizar
+        </button>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

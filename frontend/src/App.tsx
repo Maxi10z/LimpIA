@@ -19,6 +19,7 @@ export function App() {
   const hydrateFromBackend = useAppStore((s) => s.hydrateFromBackend)
   const setScanProgress = useAppStore((s) => s.setScanProgress)
   const loadScanResults = useAppStore((s) => s.loadScanResults)
+  const refreshSystemInfo = useAppStore((s) => s.refreshSystemInfo)
 
   useEffect(() => {
     void hydrateFromBackend()
@@ -26,10 +27,11 @@ export function App() {
       setScanProgress(progress)
       if (progress.status === 'completed' && progress.scanId > 0) {
         void loadScanResults(progress.scanId)
+        void refreshSystemInfo()
       }
     })
     return unsubscribe
-  }, [hydrateFromBackend, setScanProgress, loadScanResults])
+  }, [hydrateFromBackend, setScanProgress, loadScanResults, refreshSystemInfo])
 
   return (
     <BrowserRouter>

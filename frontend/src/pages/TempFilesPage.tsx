@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Copy, Eraser, Loader2, RefreshCw, ShieldCheck, Trash2, Search } from 'lucide-react'
 import { isWailsRuntime, smartCleanerApi } from '../services/api'
+import { useAppStore } from '../stores/useAppStore'
 import type { FileEntry } from '../types/models'
 import { formatBytes } from '../utils/format'
 
 export function TempFilesPage() {
+  const refreshSystemInfo = useAppStore((s) => s.refreshSystemInfo)
   const [files, setFiles] = useState<FileEntry[]>([])
   const [locations, setLocations] = useState<string[]>([])
   const [selected, setSelected] = useState<Set<string>>(new Set())
@@ -91,6 +93,7 @@ export function TempFilesPage() {
         text: `Se movieron ${count} archivo(s) (${formatBytes(bytes)}) a ${dest}.`,
       })
       await loadTemps()
+      void refreshSystemInfo()
     } catch (err) {
       setMessage({
         type: 'err',

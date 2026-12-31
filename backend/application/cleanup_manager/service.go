@@ -21,7 +21,7 @@ func NewService(repo cleanup.Repository) *Service {
 }
 
 func (s *Service) protectedDirs() []string {
-	protected := windows.CriticalSystemPaths()
+	protected := windows.AllProtectedPaths()
 	if s.repo != nil {
 		if userDirs, err := s.repo.ListProtectedDirs(); err == nil {
 			for _, d := range userDirs {

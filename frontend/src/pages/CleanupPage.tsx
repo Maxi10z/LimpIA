@@ -6,7 +6,7 @@ import type { CleanupHistory, CleanupPreview } from '../types/models'
 import { formatBytes, formatDate } from '../utils/format'
 
 export function CleanupPage() {
-  const { pendingCleanupPaths, clearPendingCleanupPaths } = useAppStore()
+  const { pendingCleanupPaths, clearPendingCleanupPaths, refreshSystemInfo } = useAppStore()
   const [pathsText, setPathsText] = useState('')
   const [action, setAction] = useState<'quarantine' | 'recycle_bin'>('quarantine')
   const [preview, setPreview] = useState<CleanupPreview | null>(null)
@@ -67,6 +67,7 @@ export function CleanupPage() {
       setConfirmed(false)
       setPathsText('')
       await loadHistory()
+      void refreshSystemInfo()
     }
   }
 
@@ -74,6 +75,7 @@ export function CleanupPage() {
     const count = await smartCleanerApi.restoreCleanup(item)
     if (count !== null) {
       setMessage(`Se restauraron ${count} archivo(s) desde cuarentena.`)
+      void refreshSystemInfo()
     }
   }
 

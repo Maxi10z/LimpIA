@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 )
 
 // CriticalSystemPaths returns default Windows directories that must never be deleted or modified.
@@ -21,6 +22,8 @@ func CriticalSystemPaths() []string {
 		filepath.Join(systemDrive, `\`, "$Recycle.Bin"),
 		filepath.Join(systemDrive, `\`, "Recovery"),
 		filepath.Join(systemDrive, `\`, "Boot"),
+		filepath.Join(systemDrive, `\`, "MSOCache"),
+		filepath.Join(systemDrive, `\`, "PerfLogs"),
 		filepath.Join(systemDrive, `\`, "Riot Games"),
 		filepath.Join(systemDrive, `\`, "XboxGames"),
 		filepath.Join(systemDrive, `\`, "SteamLibrary"),
@@ -28,7 +31,58 @@ func CriticalSystemPaths() []string {
 		filepath.Join(systemDrive, `\`, "GOG Games"),
 		filepath.Join(systemDrive, `\`, "Battle.net"),
 		filepath.Join(systemDrive, `\`, "EA Games"),
+		filepath.Join(systemDrive, `\`, "Ubisoft Game Launcher"),
 	}
+	return paths
+}
+
+var (
+	installedAppsOnce  sync.Once
+	cachedAppLocations []string
+)
+
+// InstalledAppPaths returns validated install locations of applications registered
+// in Windows Uninstall keys (cached once per process).
+func InstalledAppPaths() []string {
+	installedAppsOnce.Do(func() {
+		apps := ListInstalledApps()
+		seen := make(map[string]bool)
+		userHome, _ := os.UserHomeDir()
+		cleanHome := strings.ToLower(filepath.Clean(userHome))
+
+		for _, app := range apps {
+			loc := strings.TrimSpace(strings.Trim(app.InstallLocation, `"`))
+			if loc == "" {
+				continue
+			}
+			cleaned := filepath.Clean(loc)
+			if !filepath.IsAbs(cleaned) {
+				continue
+			}
+			lower := strings.ToLower(cleaned)
+			// Never block drive roots (e.g. C:\), C:\Users, or user's top-level personal folders.
+			if len(lower) <= 3 || lower == cleanHome {
+				continue
+			}
+			if cleanHome != "" && (lower == filepath.Join(cleanHome, "desktop") ||
+				lower == filepath.Join(cleanHome, "documents") ||
+				lower == filepath.Join(cleanHome, "downloads") ||
+				lower == filepath.Join(cleanHome, "onedrive")) {
+				continue
+			}
+			if !seen[lower] {
+				seen[lower] = true
+				cachedAppLocations = append(cachedAppLocations, cleaned)
+			}
+		}
+	})
+	return append([]string(nil), cachedAppLocations...)
+}
+
+// AllProtectedPaths combines static system/game directories with installed application paths.
+func AllProtectedPaths() []string {
+	paths := CriticalSystemPaths()
+	paths = append(paths, InstalledAppPaths()...)
 	return paths
 }
 
@@ -158,6 +212,40 @@ func IsProtectedFileName(targetPath string) bool {
 	return CriticalFileNames[name]
 }
 
+// ProtectedToolDirNames lists directory names (lowercase) belonging to dev tools,
+// package managers, and version control that must never be cleaned automatically.
+var ProtectedToolDirNames = map[string]bool{
+	"node_modules": true,
+	"__pycache__":  true,
+	"venv":         true,
+}
+
+// IsProtectedDotOrToolDir reports whether targetPath is (when isDir=true) or resides
+// inside (when isDir=false) a hidden dot-directory (like .git, .gemini, .docker,
+// .gradle, .vscode, .ssh) or a protected dev/tool directory like node_modules.
+func IsProtectedDotOrToolDir(targetPath string, isDir bool) bool {
+	cleaned := filepath.Clean(targetPath)
+	checkPath := cleaned
+	if !isDir {
+		checkPath = filepath.Dir(cleaned)
+	}
+	parts := strings.Split(checkPath, string(os.PathSeparator))
+	for _, seg := range parts {
+		if seg == "" || seg == "." || seg == ".." {
+			continue
+		}
+		// Skip drive letter (e.g. "C:")
+		if len(seg) == 2 && seg[1] == ':' {
+			continue
+		}
+		lower := strings.ToLower(seg)
+		if strings.HasPrefix(lower, ".") || ProtectedToolDirNames[lower] {
+			return true
+		}
+	}
+	return false
+}
+
 // IsAppDataInternalPath reports whether targetPath is inside a user AppData
 // directory (Local, Roaming, LocalLow) excluding explicitly safe temp/cache folders.
 func IsAppDataInternalPath(targetPath string) bool {
@@ -172,11 +260,54 @@ func IsAppDataInternalPath(targetPath string) bool {
 		strings.Contains(cleaned, `\appdata\locallow\`)
 }
 
+// IsProtectedDirForWalk reports whether a directory should be skipped completely
+// during filesystem traversal (Scan / FindEmptyFolders).
+// It allows descending into AppData and AppData\Local only to reach Temp, CrashDumps,
+// and INetCache, while skipping all other AppData app folders, dot-folders, and system roots.
+func IsProtectedDirForWalk(dirPath string, protectedDirs []string) bool {
+	if IsAllowedTempPath(dirPath) {
+		return false
+	}
+	if IsProtectedDotOrToolDir(dirPath, true) {
+		return true
+	}
+	cleaned := strings.ToLower(filepath.Clean(dirPath))
+	if strings.HasSuffix(cleaned, `\appdata\roaming`) ||
+		strings.HasSuffix(cleaned, `\appdata\locallow`) ||
+		strings.Contains(cleaned, `\appdata\roaming\`) ||
+		strings.Contains(cleaned, `\appdata\locallow\`) {
+		return true
+	}
+	if idx := strings.Index(cleaned, `\appdata\local\`); idx >= 0 {
+		rel := cleaned[idx+len(`\appdata\local\`):]
+		allowed := rel == "temp" || strings.HasPrefix(rel, `temp\`) ||
+			rel == "crashdumps" || strings.HasPrefix(rel, `crashdumps\`) ||
+			rel == "microsoft" || rel == `microsoft\windows` ||
+			rel == `microsoft\windows\inetcache` || strings.HasPrefix(rel, `microsoft\windows\inetcache\`)
+		if !allowed {
+			return true
+		}
+	}
+	return IsProtectedPath(dirPath, protectedDirs)
+}
+
+// IsDownloadOrTempPath reports whether targetPath lives inside a Downloads or Temp directory.
+func IsDownloadOrTempPath(targetPath string) bool {
+	lower := strings.ToLower(filepath.Clean(targetPath))
+	return strings.Contains(lower, `\downloads\`) ||
+		strings.Contains(lower, `\descargas\`) ||
+		strings.Contains(lower, `\temp\`) ||
+		strings.Contains(lower, `\inetcache\`)
+}
+
 // IsProtectedFile reports whether targetPath should be blocked from cleanup
 // because it has a critical extension, critical filename, resides in internal
-// AppData, or resides in a protected system directory.
+// AppData, resides in a dot/tool folder, or resides in a protected directory.
 func IsProtectedFile(targetPath string, protectedDirs []string) bool {
-	if IsProtectedExtension(targetPath) || IsProtectedFileName(targetPath) || IsAppDataInternalPath(targetPath) {
+	if IsProtectedExtension(targetPath) ||
+		IsProtectedFileName(targetPath) ||
+		IsAppDataInternalPath(targetPath) ||
+		IsProtectedDotOrToolDir(targetPath, false) {
 		return true
 	}
 	return IsProtectedPath(targetPath, protectedDirs)

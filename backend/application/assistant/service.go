@@ -68,15 +68,17 @@ func (s *Service) Ask(question string, targetPath string, entry *file.FileEntry)
 			return s.buildTempReply(cleanPath, lowerPath, ext)
 		}
 
-		// Check critical protected system paths.
-		if windows.IsProtectedPath(cleanPath, windows.CriticalSystemPaths()) {
+		// Check critical protected system paths, installed apps, internal AppData, and dot/tool dirs.
+		if windows.IsProtectedPath(cleanPath, windows.AllProtectedPaths()) ||
+			windows.IsAppDataInternalPath(cleanPath) ||
+			windows.IsProtectedDotOrToolDir(cleanPath, false) {
 			return Reply{
 				Path:         cleanPath,
 				Risk:         RiskBlocked,
 				SafeToDelete: false,
-				Summary:      "Ruta crítica protegida del sistema",
+				Summary:      "Archivo o carpeta protegida",
 				Answer: fmt.Sprintf(
-					"No es seguro borrar `%s`. Esta ruta pertenece a una carpeta crítica de Windows que LimpIA bloquea automáticamente para evitar inestabilidad o pérdida de arranque del sistema.",
+					"No es seguro borrar `%s`. Esta ruta pertenece al sistema, a una aplicación instalada o a una carpeta de herramientas/repositorio (como `.git`, `.gemini`, `.gradle`, `AppData`) que LimpIA bloquea automáticamente.",
 					cleanPath,
 				),
 			}

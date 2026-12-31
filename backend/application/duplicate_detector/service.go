@@ -22,9 +22,10 @@ func NewService(hasher hashing.Hasher, dupRepo duplicate.Repository) *Service {
 
 // Detect finds duplicate groups within a list of scanned file entries.
 func (s *Service) Detect(scanID int64, entries []file.FileEntry) ([]duplicate.Group, error) {
+	protected := windows.AllProtectedPaths()
 	bySize := make(map[int64][]file.FileEntry)
 	for _, e := range entries {
-		if e.IsDir || e.IsInaccessible || e.SizeBytes == 0 || windows.IsProtectedExtension(e.Path) || windows.IsProtectedFileName(e.Path) || windows.IsAppDataInternalPath(e.Path) {
+		if e.IsDir || e.IsInaccessible || e.SizeBytes == 0 || windows.IsProtectedFile(e.Path, protected) {
 			continue
 		}
 		bySize[e.SizeBytes] = append(bySize[e.SizeBytes], e)
